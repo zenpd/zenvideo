@@ -1,7 +1,9 @@
 // The conversation player: two people talk at a desk in an office, a wall screen between them shows the key points.
-// Built from window.VIDEO (the timeline from explainer.voice.narrate_dialogue). Every movement is a function of the
-// time t - lip-sync from Kokoro's phonemes, gestures, nods, blinks, glances, the camera - set by seek(t), so the
-// renderer can take any frame exactly; in a normal browser window the player plays along with the voice (preview).
+// Built from window.VIDEO (the timeline from explainer.voice.narrate_dialogue); the people are Inkscape drawings
+// (explainer/characters/<id>.svg) moved by name. Every movement is a function of the time t - lip-sync from Kokoro's
+// phonemes morphed with GSAP's MorphSVG, gestures, nods, breathing and sway (seeded simplex noise), blinks, glances,
+// the camera - set by seek(t), so the renderer can take any frame exactly; in a normal browser window the player
+// plays along with the voice (preview).
 (() => {
   const V = window.VIDEO;
   const ICON = V.icons || {};
@@ -52,11 +54,6 @@
     const dec = (num.split(".")[1] || "").length;
     node.textContent = value;
     TICKS.push((t) => { const p = clamp((t - at) / dur); node.textContent = pre + (target * (1 - Math.pow(1 - p, 3))).toFixed(dec) + post; });
-  }
-  function shade(hex, k) {     // darker (k < 1) or lighter (k > 1) version of a #rrggbb colour
-    const n = parseInt(hex.slice(1), 16);
-    const c = [n >> 16, (n >> 8) & 255, n & 255].map((v) => Math.round(clamp(k > 1 ? v + (255 - v) * (k - 1) : v * k, 0, 255)));
-    return "#" + c.map((v) => v.toString(16).padStart(2, "0")).join("");
   }
   const rand = (i) => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };   // fixed noise
 
@@ -140,25 +137,13 @@
   }
 
   // ── the people ─────────────────────────────────────────────────────────────
-  // Seated at the desk in a three-quarter view, turned towards the other person: drawn facing +x in a 600x700 box (the
-  // person on the right is mirrored), lit from the window side (-x). Head x 226-378, y 194-394; shoulders at y 462.
-  // Hair: back (behind the body, for long hair), front (over the head), lock (a strand falling in front of the near ear).
-  const HAIR = {
-    short: { front: "M226,276 C218,214 256,182 306,182 C354,182 386,212 382,264 C376,246 366,234 352,228 C324,238 284,236 256,226 C244,240 236,256 232,280 Z" },
-    side: { front: "M224,278 C214,208 262,176 314,178 C362,180 392,214 384,268 C376,238 354,222 324,220 C300,232 266,234 244,222 C234,240 230,258 228,280 Z" },
-    buzz: { front: "M232,262 C232,214 264,190 306,190 C350,190 378,214 378,258 C368,236 342,224 306,224 C270,224 246,236 232,262 Z", opacity: 0.9 },
-    long: { back: "M214,262 C208,196 254,174 306,176 C360,178 396,212 394,268 L408,500 C390,532 340,540 306,536 L230,530 C210,500 208,460 212,400 Z",
-            front: "M224,290 C216,214 258,180 308,180 C358,180 390,214 386,272 C372,242 348,224 316,218 C292,230 262,244 244,268 C236,278 230,286 224,290 Z",
-            lock: "M230,262 C218,300 216,380 224,448 C228,466 238,470 242,458 C234,410 232,330 240,270 Z" },
-    bob: { back: "M216,262 C210,198 256,176 306,176 C360,176 394,210 390,264 L394,392 C372,410 334,410 318,404 L238,404 C220,392 212,340 216,262 Z",
-           front: "M224,300 C214,214 258,180 306,180 C356,180 390,214 386,276 C380,250 366,232 346,224 C318,234 274,234 248,226 C236,246 230,272 230,300 Z",
-           lock: "M230,272 C222,320 224,372 236,404 L248,404 C240,362 238,312 242,272 Z" },
-    curly: { curls: true },
-  };
-  // the head sits a little lower and larger than drawn; it turns about the neck (304, 418)
-  const HEAD_SET = "translate(304 418) scale(1.06) translate(-304 -400)";
-  const HAIR_FIT = "matrix(0.81 0 0 0.853 61 47.3)";     // the curls were drawn for a bigger head (x 205-395, y 172-404)
-  const ARM = { upper: 145, fore: 112 };
+  // Each person is an Inkscape drawing, explainer/characters/<id>.svg (inlined as V.characters[id]), with named
+  // groups - see explainer/characters/README.md. Drawn seated in a three-quarter view facing +x in a 600x860 box (the
+  // person on the right is mirrored). The player never changes the drawing: it wraps the named parts in groups of its
+  // own and moves those, shows one of eyes_open / eyes_closed and the hands, and morphs the mouth between
+  // mouth_rest, mouth_A ... mouth_H (Preston Blair's set, see explainer.voice.BLAIR) and mouth_smile with GSAP's
+  // MorphSVG. Every value is a function of t (noise, blinks and glances are seeded), so the same t gives the same frame.
+  const INK = "http://www.inkscape.org/namespaces/inkscape";
   // poses: [upper arm angle, forearm angle] per arm (left, right), in degrees; 0 = hanging down, + = clockwise
   const REST = [[8, -78], [-8, 78]];
   const GESTURE = {
@@ -170,211 +155,277 @@
     wave: [null, [-150, -176]],
     none: [null, null],
   };
-  const SHIRT = "#f4f6f9";
+  const MOUTHS = ["rest", "A", "B", "C", "D", "E", "F", "G", "H", "smile"];
+  const PARTS = ["inner", "tongue", "teeth_low", "teeth", "lips"];
+  const BLEND = 0.075;        // a mouth shape morphs into the next over this long (less when the shape is short)
+  const SMILE_BLEND = 0.3;    // into and out of a listener's smile
 
-  // what they wear: a blazer over a shirt (and a tie), a V-neck knit over a collared shirt, or a blouse
-  function outfitOf(p, light) {
-    if (p.outfit) return p.outfit;
-    return light ? "blazer" : p.lashes ? "blouse" : "knit";
+  // seeded randomness: the same person gets the same blinks, glances and idle motion in every render
+  function seeded(seed) {
+    let a = seed >>> 0;
+    return () => {
+      a = (a + 0x6d2b79f5) | 0;
+      let x = Math.imul(a ^ (a >>> 15), 1 | a);
+      x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x;
+      return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  const hash = (s) => [...s].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619), 2166136261) >>> 0;
+  // 2D simplex noise (Gustavson), in -1..1; noise(t * speed, channel) is a smooth wander per channel
+  function simplex(rnd) {
+    const p = [...Array(256).keys()];
+    for (let i = 255; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [p[i], p[j]] = [p[j], p[i]]; }
+    const perm = new Uint8Array(512).map((_, i) => p[i & 255]);
+    const GR = [[1, 1], [-1, 1], [1, -1], [-1, -1], [1, 0], [-1, 0], [0, 1], [0, -1]];
+    const F2 = 0.5 * (Math.sqrt(3) - 1), G2 = (3 - Math.sqrt(3)) / 6;
+    const corner = (x, y, g) => {
+      let q = 0.5 - x * x - y * y;
+      if (q < 0) return 0;
+      q *= q;
+      return q * q * (GR[g & 7][0] * x + GR[g & 7][1] * y);
+    };
+    return (x, y) => {
+      const s = (x + y) * F2, i = Math.floor(x + s), j = Math.floor(y + s);
+      const t = (i + j) * G2, x0 = x - (i - t), y0 = y - (j - t);
+      const i1 = x0 > y0 ? 1 : 0, j1 = 1 - i1;
+      const ii = i & 255, jj = j & 255;
+      return 70 * (corner(x0, y0, perm[ii + perm[jj]]) +
+        corner(x0 - i1 + G2, y0 - j1 + G2, perm[ii + i1 + perm[jj + j1]]) +
+        corner(x0 - 1 + 2 * G2, y0 - 1 + 2 * G2, perm[ii + 1 + perm[jj + 1]]));
+    };
+  }
+  // blinks every 1.8-5.4 s (now and then a longer stare, or a double blink); each takes 0.2 s: 70 ms closing,
+  // 30 ms shut, 100 ms opening
+  function blinkTimes(rnd, end) {
+    const out = [];
+    for (let t = 0.4 + rnd() * 1.8; t < end;) {
+      out.push(t);
+      if (rnd() < 0.15) { t += 0.3 + rnd() * 0.1; out.push(t); }
+      t += 1.8 + rnd() * 3.6 + (rnd() < 0.2 ? rnd() * 2.5 : 0);
+    }
+    return out;
+  }
+  function blinkAt(list, t) {
+    let b = 0;
+    for (const s of list) {
+      const d = t - s;
+      if (d < 0) break;
+      if (d < 0.2) b = Math.max(b, d < 0.07 ? d / 0.07 : d < 0.1 ? 1 : 1 - (d - 0.1) / 0.1);
+    }
+    return b;
+  }
+  // small eye movements: a new resting point every 0.5-2 s, reached in 40 ms
+  function glanceTimes(rnd, end) {
+    const out = [[0, 0, 0]];
+    for (let t = 0.5 + rnd(); t < end; t += 0.5 + rnd() * 1.5) out.push([t, (rnd() - 0.5) * 2.4, (rnd() - 0.5) * 1.6]);
+    return out;
+  }
+  function glanceAt(list, t) {
+    let k = 0;
+    while (k + 1 < list.length && list[k + 1][0] <= t) k++;
+    const e = k ? smooth((t - list[k][0]) / 0.04) : 1, a = list[Math.max(0, k - 1)], b = list[k];
+    return [mix(a[1], b[1], e), mix(a[2], b[2], e)];
+  }
+
+  // the part of a drawing with this Inkscape label (or id)
+  function named(root, name) {
+    for (const n of root.querySelectorAll("*")) if (n.getAttributeNS(INK, "label") === name) return n;
+    return root.querySelector(`[id="${name}"]`);
+  }
+  // a group of the player's own around a part, to move it without touching the drawing's own transforms
+  function wrap(node) {
+    if (!node) return null;
+    const w = document.createElementNS(NS, "g");
+    node.parentNode.insertBefore(w, node);
+    w.appendChild(node);
+    return w;
+  }
+  const show = (n, on) => n && (n.style.display = on ? "inline" : "none");
+  const styleOf = (n, k) => (n && (n.style.getPropertyValue(k) || n.getAttribute(k))) || "";
+  // ids made unique per person (both drawings have "pivot_head", "clip_eye_L", ...), and the references to them
+  function prefixIds(svg, pre) {
+    const ids = new Set([...svg.querySelectorAll("[id]")].map((n) => n.id));
+    const fix = (v) => v.replace(/url\(#([^)]+)\)/g, (m, id) => (ids.has(id) ? `url(#${pre}${id})` : m));
+    for (const n of svg.querySelectorAll("*")) {
+      for (const a of [...n.attributes]) {
+        if (a.name === "id") n.id = pre + a.value;
+        else if (/href$/.test(a.name) && a.value[0] === "#" && ids.has(a.value.slice(1))) a.value = "#" + pre + a.value.slice(1);
+        else if (a.value.includes("url(#")) a.value = fix(a.value);
+      }
+    }
+  }
+  function pivot(svg, name, fallback) {
+    const n = named(svg, name);
+    return n ? [parseFloat(n.getAttribute("cx")), parseFloat(n.getAttribute("cy"))] : fallback;
+  }
+  function origin(n) {     // where a group's transform puts its origin (Inkscape may write it as a matrix)
+    const m = n && n.transform.baseVal.consolidate();
+    return m ? { x: m.matrix.e, y: m.matrix.f } : { x: 0, y: 0 };
   }
 
   function person(p, i, bodyLayer, armLayer) {
     const place = i === 0 ? "translate(170,140)" : "translate(1750,140) scale(-1,1)";
     const body = S("g", { transform: place }, bodyLayer);
     const front = S("g", { transform: place }, armLayer);
-    const skinD = shade(p.skin, 0.88), skinS = shade(p.skin, 0.74);
-    const light = (() => { const n = parseInt(p.top.slice(1), 16); return ((n >> 16) + ((n >> 8) & 255) + (n & 255)) / 765 > 0.8; })();
-    const outfit = outfitOf(p, light);
-    const cloth = outfit === "blazer" ? (light ? p.top2 : p.top) : p.top;      // the jacket, knit or blouse
-    const shirt = outfit === "blazer" ? (light ? p.top : SHIRT) : SHIRT;
+    const src = (V.characters || {})[p.id] || Object.values(V.characters || {})[i];
+    const svg = new DOMParser().parseFromString(src, "image/svg+xml").documentElement;
+    document.adoptNode(svg);
+    const headPivot = pivot(svg, "pivot_head", [304, 418]), torsoPivot = pivot(svg, "pivot_torso", [300, 760]);
 
-    // the chair's back behind them
+    // the chair's back behind them (the office's own colours)
     S("rect", { x: 132, y: 372, width: 336, height: 460, rx: 70, fill: "var(--chair)" }, body);
     S("rect", { x: 150, y: 388, width: 300, height: 26, rx: 13, fill: "#fff", opacity: 0.06 }, body);
     const torsoG = S("g", {}, body);
-
-    // long hair falls behind the shoulders
-    const hair = HAIR[p.hair_style] || HAIR.short;
+    const defs = svg.querySelector("defs");
+    if (defs) torsoG.appendChild(defs);
+    const layer = (name, parent) => { const n = named(svg, name); if (n) parent.appendChild(n); return n; };
     const headBack = S("g", {}, torsoG);
-    if (hair.back) S("path", { d: hair.back, fill: shade(p.hair, 0.82) }, S("g", { transform: HEAD_SET }, headBack));
-    // neck, with the jaw's shadow on it
-    S("path", { d: "M274,350 L336,350 L340,474 C322,488 290,488 270,474 Z", fill: skinD }, torsoG);
-    S("path", { d: "M274,380 C292,412 324,414 338,384 L340,418 C322,434 290,434 272,418 Z", fill: skinS, opacity: 0.5 }, torsoG);
-
-    // the body: shoulders and chest, shaded on the far side, then the neckline of what they wear
-    S("path", { d: "M144,812 L150,570 C152,514 180,486 226,474 L274,462 L338,462 L386,474 C430,486 454,514 454,570 L460,812 Z", fill: cloth }, torsoG);
-    S("path", { d: "M404,478 C438,492 454,520 454,570 L460,812 L414,812 C420,700 424,580 404,478 Z", fill: shade(cloth, 0.82) }, torsoG);
-    S("path", { d: "M196,520 C204,600 206,700 200,812", fill: "none", stroke: shade(cloth, 0.86), "stroke-width": 4, "stroke-linecap": "round" }, torsoG);
-    if (outfit === "blazer") {
-      S("path", { d: "M262,462 L346,462 L324,812 L286,812 Z", fill: shirt }, torsoG);
-      if (p.tie) {
-        S("path", { d: "M296,500 L314,500 L318,520 L310,640 L305,654 L300,640 L292,520 Z", fill: p.tie }, torsoG);
-        S("path", { d: "M296,500 L314,500 L310,516 L300,516 Z", fill: shade(p.tie, 0.8) }, torsoG);
-      }
-      S("path", { d: "M270,458 L304,500 L290,520 L258,470 Z", fill: shade(shirt, 0.9) }, torsoG);   // collar
-      S("path", { d: "M340,458 L304,500 L318,520 L352,470 Z", fill: shade(shirt, 0.86) }, torsoG);
-      S("path", { d: "M256,466 L226,480 L270,580 L304,690 L294,580 Z", fill: shade(cloth, 0.86) }, torsoG);   // lapels
-      S("path", { d: "M352,466 L384,480 L338,580 L304,690 L316,580 Z", fill: shade(cloth, 0.74) }, torsoG);
-      S("path", { d: "M262,462 L304,690 L346,462", fill: "none", stroke: shade(cloth, 0.6), "stroke-width": 2.5, "stroke-linejoin": "round" }, torsoG);
-      S("circle", { cx: 304, cy: 728, r: 6, fill: shade(cloth, 0.6) }, torsoG);
-      S("path", { d: "M352,600 L392,596", stroke: shade(cloth, 0.7), "stroke-width": 3, "stroke-linecap": "round" }, torsoG);   // breast pocket
-    } else if (outfit === "knit") {
-      S("path", { d: "M266,462 L344,462 L305,556 Z", fill: shirt }, torsoG);
-      S("path", { d: "M276,458 L305,494 L292,510 L262,468 Z", fill: shade(shirt, 0.9) }, torsoG);   // collar points
-      S("path", { d: "M334,458 L305,494 L318,510 L348,468 Z", fill: shade(shirt, 0.86) }, torsoG);
-      S("path", { d: "M262,462 L305,562 L348,462", fill: "none", stroke: shade(cloth, 0.78), "stroke-width": 10, "stroke-linejoin": "round" }, torsoG);
-    } else {
-      S("path", { d: "M262,462 C268,520 342,520 348,462 Z", fill: skinD }, torsoG);
-      S("path", { d: "M262,462 C268,520 342,520 348,462", fill: "none", stroke: shade(cloth, 0.8), "stroke-width": 6 }, torsoG);
-      S("path", { d: "M272,470 C282,508 328,508 338,470", fill: "none", stroke: "#d4af37", "stroke-width": 2.2 }, torsoG);   // a fine necklace
-      S("circle", { cx: 305, cy: 500, r: 4, fill: "#e8c55a" }, torsoG);
-    }
-
-    // the head: turned three-quarters towards the other person, the near ear showing, the far cheek in shade
+    layer("hair_back", headBack);
+    layer("body", torsoG);
     const headTurn = S("g", {}, torsoG);
-    const head = S("g", { transform: HEAD_SET }, headTurn);
-    const hairG = S("g", { transform: HAIR_FIT }, head);
-    if (hair.curls) for (let k = 0; k < 15; k++) {
-      const a = Math.PI * (0.92 + k * 1.16 / 14);
-      S("circle", { cx: 300 + Math.cos(a) * 118, cy: 282 + Math.sin(a) * 128, r: 50 + rand(k) * 10, fill: shade(p.hair, 0.9) }, hairG);
-    }
-    S("path", { d: "M234,272 C214,264 206,290 212,308 C216,322 228,326 238,318 Z", fill: skinD }, head);       // ear
-    S("path", { d: "M230,282 C220,282 218,298 224,306", fill: "none", stroke: skinS, "stroke-width": 3, "stroke-linecap": "round" }, head);
-    S("path", { d: "M228,282 C226,228 260,194 304,194 C352,194 380,228 378,282 C377,318 368,346 352,366 C338,384 322,394 306,394 C286,394 264,384 250,366 C236,348 229,318 228,282 Z", fill: p.skin }, head);
-    S("path", { d: "M378,282 C377,318 368,346 352,366 C338,384 322,394 306,394 C332,380 354,350 362,312 C366,290 368,266 364,238 C374,252 378,266 378,282 Z", fill: skinD }, head);
-    S("ellipse", { cx: 272, cy: 332, rx: 15, ry: 8, fill: "#ff5c5c", opacity: 0.07 }, head);
-    S("ellipse", { cx: 346, cy: 332, rx: 12, ry: 7, fill: "#ff5c5c", opacity: 0.06 }, head);
-    if (p.beard) S("path", { d: "M236,314 C240,370 272,398 306,398 C342,398 368,370 376,314 C366,348 344,362 308,364 C274,364 248,350 236,314 Z",
-      fill: p.hair, opacity: 0.9 }, head);
+    const head = layer("head", headTurn);
+    layer("arms", front);
 
-    // eyes: almond whites, an iris that looks around, upper lids (and lashes), a crease above
-    const eyes = [[274, 1], [336, 0.88]].map(([ex, wk], k) => {
-      const ey = 288;
-      const g = S("g", {}, head);
-      const wrap = S("g", { transform: `translate(${ex} ${ey}) scale(${wk} 1) translate(${-ex} ${-ey})` }, g);
-      const almond = `M${ex - 15},${ey} C${ex - 8},${ey - 14} ${ex + 8},${ey - 14} ${ex + 15},${ey - 1} C${ex + 8},${ey + 8} ${ex - 8},${ey + 8} ${ex - 15},${ey} Z`;
-      const clip = S("clipPath", { id: `eye${i}${k}` }, S("defs", {}, wrap));
-      S("path", { d: almond }, clip);
-      S("path", { d: almond, fill: "#fbfaf7" }, wrap);
-      const inner = S("g", { "clip-path": `url(#eye${i}${k})` }, wrap);
-      const pupil = S("g", {}, inner);
-      const iris = p.eyes || "#5b3a29";
-      S("circle", { cx: ex + 2, cy: ey - 2, r: 7, fill: iris }, pupil);
-      S("circle", { cx: ex + 2, cy: ey - 2, r: 7, fill: "none", stroke: shade(iris, 0.55), "stroke-width": 1.3 }, pupil);
-      S("circle", { cx: ex + 2, cy: ey - 2, r: 3.3, fill: "#120e12" }, pupil);
-      S("circle", { cx: ex + 4.5, cy: ey - 5, r: 1.9, fill: "#fff" }, pupil);
-      S("path", { d: `M${ex - 15},${ey - 8} C${ex - 6},${ey - 17} ${ex + 8},${ey - 17} ${ex + 15},${ey - 7} L${ex + 15},${ey - 1} C${ex + 8},${ey - 14} ${ex - 8},${ey - 14} ${ex - 15},${ey} Z`,
-        fill: skinS, opacity: 0.18 }, inner);   // the lid's shadow on the eye
-      S("path", { d: `M${ex - 16},${ey + 1} C${ex - 9},${ey - 15} ${ex + 9},${ey - 15} ${ex + 16},${ey - 1}`, fill: "none", stroke: "#2a1a18",
-        "stroke-width": p.lashes ? 3.6 : 2.8, "stroke-linecap": "round" }, wrap);
-      if (p.lashes) S("path", { d: k === 0 ? `M${ex - 15},${ey} l-4,-3` : `M${ex + 15},${ey - 2} l4,-3`, stroke: "#2a1a18", "stroke-width": 2.4,
-        "stroke-linecap": "round" }, wrap);
-      S("path", { d: `M${ex - 13},${ey - 15} C${ex - 5},${ey - 21} ${ex + 7},${ey - 21} ${ex + 14},${ey - 14}`, fill: "none", stroke: skinS,
-        "stroke-width": 1.4, opacity: 0.35, "stroke-linecap": "round" }, g);   // crease
-      return { g, pupil, ex, ey, k: 0.5 };
+    // eyes: each one squeezes as it starts to blink, then the closed drawing shows; the pupils look around
+    const eyesOpen = named(head, "eyes_open"), eyesClosed = named(head, "eyes_closed");
+    const eyes = ["L", "R"].map((side) => {
+      const g = wrap(named(head, `eye_${side}`));
+      const box = g ? g.getBBox() : { x: 0, y: 0, width: 0, height: 0 };
+      return { g, pupil: wrap(named(head, `pupil_${side}`)), cx: box.x + box.width / 2, cy: box.y + box.height / 2 };
     });
-    const brows = [[274, 1], [336, 0.88]].map(([ex, wk]) => {
-      const by = 262;
-      const b = S("path", { d: `M${ex - 18 * wk},${by + 5} C${ex - 8 * wk},${by - 4} ${ex + 8 * wk},${by - 6} ${ex + 19 * wk},${by - 1} L${ex + 19 * wk},${by + 3} C${ex + 8 * wk},${by - 1} ${ex - 8 * wk},${by + 1} ${ex - 18 * wk},${by + 8} Z`,
-        fill: shade(p.hair, 0.9), stroke: shade(p.hair, 0.9), "stroke-width": 1.5, "stroke-linejoin": "round" }, head);
-      b.ex = ex; b.ey = by;
-      return b;
+    const brows = ["L", "R"].map((side) => {
+      const b = wrap(named(head, `brow_${side}`));
+      const box = b ? b.getBBox() : { x: 0, y: 0, width: 0, height: 0 };
+      return { b, cx: box.x + box.width / 2, cy: box.y + box.height / 2 };
     });
-    // nose, in three-quarter view: the bridge and the tip turned towards the other person
-    S("path", { d: "M324,312 C328,322 332,328 331,333 C330,339 321,341 313,337", fill: "none", stroke: skinS, "stroke-width": 2.6,
-      "stroke-linecap": "round", "stroke-linejoin": "round" }, head);
-    S("ellipse", { cx: 320, cy: 343, rx: 10, ry: 2.6, fill: skinS, opacity: 0.25 }, head);
-    // mouth shapes (see explainer.voice.VISEME)
-    const mouthG = S("g", { transform: "translate(318,362) scale(0.68)" }, head);
-    const dark = "#3a1216", lip = p.lips;
+
+    // the mouth: one live drawing (copies of mouth_rest's parts, the teeth and tongue clipped to the opening) whose
+    // paths are morphed between the shapes' parts; the shapes themselves stay hidden
+    const box = named(head, "mouth");
     const shapes = {};
-    const shape = (name, build) => { const g = S("g", { display: "none" }, mouthG); build(g); shapes[name] = g; };
-    const teeth = (g, w, y, h = 6) => S("rect", { x: -w, y, width: 2 * w, height: h, rx: 2, fill: "#fff" }, g);
-    shape("X", (g) => {
-      S("path", { d: "M-24,-2 Q0,10 24,-2", fill: "none", stroke: lip, "stroke-width": 6, "stroke-linecap": "round" }, g);
-      S("path", { d: "M-12,9 Q0,13 12,9", fill: "none", stroke: shade(p.skin, 0.8), "stroke-width": 3, "stroke-linecap": "round", opacity: 0.6 }, g);
+    for (const name of MOUTHS) {
+      const g = named(box, `mouth_${name}`);
+      if (!g) continue;
+      shapes[name] = { d: {}, lip: parseFloat(styleOf(named(g, "lips"), "stroke-width")) || 4 };
+      for (const part of PARTS) {
+        let n = named(g, part);
+        if (n && n.tagName !== "path") n = MorphSVGPlugin.convertToPath(n)[0];
+        if (n) shapes[name].d[part] = n.getAttribute("d");
+      }
+      show(g, false);
+    }
+    // the arms: shoulder and elbow from the drawing (where arm_L / forearm_L sit); the player sets their angles
+    const arms = ["L", "R"].map((side) => {
+      const upper = named(front, `arm_${side}`), fore = named(front, `forearm_${side}`);
+      const sh = origin(upper), el = origin(fore);
+      return { upper, fore, sx: sh.x, sy: sh.y, ex: el.x, ey: el.y,
+        hands: { relaxed: named(front, `hand_${side}_relaxed`), open: named(front, `hand_${side}_open`) } };
     });
-    shape("H", (g) => { S("path", { d: "M-28,-5 Q0,24 28,-5 Q0,4 -28,-5 Z", fill: dark }, g); S("path", { d: "M-24,-3 Q0,4 24,-3 L22,2 Q0,8 -22,2 Z", fill: "#fff" }, g);
-      S("path", { d: "M-28,-5 Q0,26 28,-5", fill: "none", stroke: lip, "stroke-width": 3.5, "stroke-linecap": "round" }, g); });
-    shape("M", (g) => S("path", { d: "M-22,2 Q0,6 22,2", fill: "none", stroke: lip, "stroke-width": 8, "stroke-linecap": "round" }, g));
-    shape("C", (g) => { S("ellipse", { rx: 17, ry: 7, fill: dark }, g); teeth(g, 12, -7, 5); S("ellipse", { rx: 18, ry: 8, fill: "none", stroke: lip, "stroke-width": 3 }, g); });
-    shape("E", (g) => { S("ellipse", { rx: 23, ry: 11, fill: dark }, g); teeth(g, 17, -11, 6); S("ellipse", { rx: 24, ry: 12, fill: "none", stroke: lip, "stroke-width": 3 }, g); });
-    shape("A", (g) => { S("ellipse", { rx: 20, ry: 19, fill: dark }, g); S("ellipse", { cy: 10, rx: 12, ry: 7, fill: "#e06b6b" }, g); teeth(g, 13, -19, 6);
-      S("ellipse", { rx: 21, ry: 20, fill: "none", stroke: lip, "stroke-width": 3.5 }, g); });
-    shape("O", (g) => { S("ellipse", { rx: 15, ry: 16, fill: dark }, g); S("ellipse", { rx: 15, ry: 16, fill: "none", stroke: lip, "stroke-width": 4 }, g); });
-    shape("U", (g) => { S("ellipse", { rx: 10, ry: 11, fill: dark }, g); S("ellipse", { rx: 10, ry: 11, fill: "none", stroke: lip, "stroke-width": 4.5 }, g); });
-    shape("F", (g) => { S("ellipse", { rx: 20, ry: 7, fill: dark }, g); teeth(g, 15, -7, 7); S("path", { d: "M-18,4 Q0,9 18,4", fill: "none", stroke: lip, "stroke-width": 5 }, g); });
-    if (p.glasses) {
-      const gl = S("g", { fill: "rgba(255,255,255,.12)", stroke: "#1f2937", "stroke-width": 3.6 }, head);
-      S("rect", { x: 250, y: 272, width: 48, height: 34, rx: 11 }, gl);
-      S("rect", { x: 314, y: 272, width: 44, height: 34, rx: 11 }, gl);
-      S("path", { d: "M298,286 Q306,280 314,286", fill: "none" }, gl);
-      S("path", { d: "M250,284 L232,282", fill: "none" }, gl);
-    }
-    if (hair.front) {
-      S("path", { d: hair.front, fill: p.hair, opacity: hair.opacity || 1 }, head);
-      if (hair.lock) S("path", { d: hair.lock, fill: shade(p.hair, 0.94) }, head);
-    }
-    if (hair.curls) {
-      const curls = S("g", { transform: HAIR_FIT }, head);
-      for (let k = 0; k < 9; k++)
-        S("circle", { cx: 214 + k * 21.5, cy: 196 + Math.abs(k - 4) * 6 + rand(k + 30) * 8, r: 30 + rand(k + 7) * 8, fill: p.hair }, curls);
-    }
 
-    // arms, in front of the desk: tapered sleeves with cuffs
-    const sleeve = shade(cloth, 0.96), cuff = outfit === "blouse" ? shade(cloth, 0.8) : shirt;
-    const arms = [[184, 500], [416, 500]].map(([sx, sy]) => {
-      const upper = S("g", {}, front);
-      S("path", { d: `M-29,0 C-29,-22 29,-22 29,0 L24,${ARM.upper} C24,${ARM.upper + 20} -24,${ARM.upper + 20} -24,${ARM.upper} Z`, fill: sleeve }, upper);
-      S("path", { d: `M14,-12 C24,-8 29,-4 29,0 L24,${ARM.upper} C24,${ARM.upper + 12} 18,${ARM.upper + 18} 10,${ARM.upper + 19} Z`, fill: shade(cloth, 0.84) }, upper);
-      const fore = S("g", {}, upper);
-      S("path", { d: `M-25,0 C-25,-22 25,-22 25,0 L21,${ARM.fore - 16} L-21,${ARM.fore - 16} Z`, fill: sleeve }, fore);
-      S("path", { d: `M12,-16 C20,-10 25,-5 25,0 L21,${ARM.fore - 16} L10,${ARM.fore - 16} Z`, fill: shade(cloth, 0.84) }, fore);
-      S("rect", { x: -22, y: ARM.fore - 26, width: 44, height: 13, rx: 4, fill: cuff }, fore);
-      // the thumb towards the body's middle: the arm on the right side gets a mirrored hand
-      const handG = S("g", { transform: `translate(0,${ARM.fore - 14}) scale(${sx > 300 ? -1.2 : 1.2} 1.2)` }, fore);
-      const hands = { relaxed: hand(handG, p.skin, "relaxed"), open: hand(handG, p.skin, "open") };
-      return { upper, fore, sx, sy, hands };
-    });
-    return { torsoG, head: headTurn, headBack, eyes, brows, shapes, arms, mood: "neutral" };
+    const rest = named(box, "mouth_rest");
+    const restParts = PARTS.map((part) => named(rest, part));
+    prefixIds(torsoG, `p${i}-`);     // only now that every part is found (by label, or else by its id in the file)
+    prefixIds(front, `p${i}-`);
+    const live = S("g", {}, box);
+    const clipId = `p${i}-mouth-live`;
+    const clipPath = S("path", {}, S("clipPath", { id: clipId }, S("defs", {}, live)));
+    const parts = {};
+    const inside = S("g", { "clip-path": `url(#${clipId})` });
+    for (const [k, part] of PARTS.entries()) {
+      const from = restParts[k];
+      if (!from || !shapes.rest.d[part]) continue;
+      const n = from.cloneNode(false);
+      n.removeAttribute("id");
+      (part === "inner" || part === "lips" ? live : inside).appendChild(n);
+      parts[part] = n;
+      if (part === "inner") live.appendChild(inside);
+    }
+    if (!inside.parentNode) live.appendChild(inside);
+    if (parts.lips) live.appendChild(parts.lips);
+
+    const rnd = seeded(hash(p.id || p.name || "") + i * 7919);
+    return { torsoG, head: headTurn, headBack, headPivot, torsoPivot, eyesOpen, eyesClosed, eyes, brows, shapes, parts,
+      clipPath, arms, noise: simplex(rnd), blinks: blinkTimes(rnd, V.duration + 5), glances: glanceTimes(rnd, V.duration + 5),
+      morphs: new Map(), track: mouthTrack(i) };
   }
 
-  function hand(parent, skin, pose) {
-    const g = S("g", { display: pose === "relaxed" ? "inline" : "none" }, parent);
-    const dark = shade(skin, 0.82);
-    const thumb = (x, y, a) => {
-      const t = S("g", { transform: `translate(${x} ${y}) rotate(${a})` }, g);
-      S("path", { d: "M-2,-6 C10,-6 20,2 24,14 C26,22 20,26 14,22 C8,18 2,10 -2,6 Z", fill: skin }, t);
-      S("path", { d: "M6,2 C10,6 14,12 16,16", fill: "none", stroke: dark, "stroke-width": 1.4, "stroke-linecap": "round" }, t);
-    };
-    if (pose === "relaxed") {
-      S("path", { d: "M-16,0 C-19,18 -20,36 -17,52 C-14,66 -5,73 4,71 C13,69 18,57 18,42 C19,26 18,11 16,0 Z", fill: skin }, g);
-      [-8, -1.5, 5].forEach((x) => S("path", { d: `M${x},46 L${x + 0.5},66`, stroke: dark, "stroke-width": 1.6, "stroke-linecap": "round" }, g));
-      thumb(13, 12, 56);
-    } else {
-      [[-12, -10, 26], [-4, -3, 31], [4, 3, 30], [12, 10, 24]].forEach(([x, a, len]) =>
-        S("rect", { x: x - 4.5, y: 28, width: 9, height: len + 8, rx: 4.5, fill: skin, transform: `rotate(${a} ${x} 32)` }, g));
-      S("path", { d: "M-16,0 C-19,14 -20,26 -18,38 C-9,42 9,42 18,38 C19,26 19,14 16,0 Z", fill: skin }, g);
-      S("path", { d: "M-10,28 C-2,32 6,31 12,26", fill: "none", stroke: dark, "stroke-width": 1.4, "stroke-linecap": "round" }, g);
-      thumb(14, 10, 22);
-    }
-    return g;
+  function setArm(a, up, abs, dy, open = false) {
+    if (!a.upper) return;
+    a.upper.setAttribute("transform", `translate(${a.sx},${a.sy + dy}) rotate(${up})`);
+    a.fore.setAttribute("transform", `translate(${a.ex},${a.ey}) rotate(${abs - up})`);
+    show(a.hands.relaxed, !open);
+    show(a.hands.open, open);
   }
 
-  function setArm(a, up, abs, open = false) {
-    a.upper.setAttribute("transform", `translate(${a.sx},${a.sy}) rotate(${up})`);
-    a.fore.setAttribute("transform", `translate(0,${ARM.upper}) rotate(${abs - up})`);
-    a.hands.relaxed.setAttribute("display", open ? "none" : "inline");
-    a.hands.open.setAttribute("display", open ? "inline" : "none");
+  // ── lip-sync ─────────────────────────────────────────────────────────────
+  // One track per person for the whole video: [time, shape, blend]. While they talk, their lines' Preston Blair
+  // shapes (from explainer.voice.mouth_track: already early, merged, at least 60 ms each); between, the mouth at rest,
+  // or a smile while the other person says something happy (and after their own happy line).
+  function mouthTrack(i) {
+    const keys = [[0, "rest", 0]];
+    LINES.forEach((ln) => {
+      const happy = ["happy", "excited"].includes(ln.mood);
+      if (ln.speaker === i) {
+        for (const [t, shape] of ln.mouth) keys.push([t, shape === "X" ? (ln.mood === "happy" ? "smile" : "rest") : shape, BLEND]);
+        if (ln.mood === "happy") keys.push([ln.end + 0.7, "rest", SMILE_BLEND]);
+      } else if (happy) {
+        keys.push([ln.start + 0.2, "smile", SMILE_BLEND], [ln.end + 0.3, "rest", SMILE_BLEND]);
+      }
+    });
+    keys.sort((a, b) => a[0] - b[0]);
+    // a blend never runs past the next shape's start: each shape is fully reached before the next begins
+    keys.forEach((k, n) => { if (n + 1 < keys.length) k[2] = Math.min(k[2], 0.7 * (keys[n + 1][0] - k[0])); });
+    return keys;
+  }
+  // the morph between two shapes' versions of one part at k (0..1). MorphSVG matches the two paths once per pair
+  // (normalizeStrings: the same number of points, the start points lined up); the in-between is then MorphSVG's own
+  // linear blend of those points, computed here - no running tweens, so a frame depends on t alone
+  const NUM = /-?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/gi;
+  function morphPart(P, part, a, b, k) {
+    const da = (P.shapes[a] || P.shapes.rest).d[part], db = (P.shapes[b] || P.shapes.rest).d[part];
+    if (!da || !db || da === db || k >= 1) return db || da;
+    if (k <= 0) return da;
+    const key = `${part}:${a}>${b}`;
+    let m = P.morphs.get(key);
+    if (!m) {
+      const count = (d) => (d.match(/[a-df-z]/gi) || []).length;
+      const [na, nb] = MorphSVGPlugin.normalizeStrings(da, db, { shapeIndex: count(da) === count(db) ? 0 : "auto", map: "size" });
+      const xa = na.match(NUM) || [], xb = nb.match(NUM) || [];
+      m = xa.length === xb.length ? { cmds: na.split(NUM), xa: xa.map(Number), xb: xb.map(Number) } : { cmds: null };
+      P.morphs.set(key, m);
+    }
+    if (!m.cmds) return k < 0.5 ? da : db;
+    let out = m.cmds[0];
+    for (let n = 0; n < m.xa.length; n++) out += +(m.xa[n] + (m.xb[n] - m.xa[n]) * k).toFixed(2) + m.cmds[n + 1];
+    return out;
+  }
+  function drawMouth(P, t) {
+    const keys = P.track;
+    let lo = 0, hi = keys.length - 1;
+    while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (keys[mid][0] <= t) lo = mid; else hi = mid - 1; }
+    const [t0, b, blend] = keys[lo];
+    const a = lo ? keys[lo - 1][1] : b;
+    const k = blend > 0 ? smooth((t - t0) / blend) : 1;
+    for (const [part, n] of Object.entries(P.parts)) n.setAttribute("d", morphPart(P, part, a, b, k));
+    if (P.parts.inner) P.clipPath.setAttribute("d", P.parts.inner.getAttribute("d"));
+    if (P.parts.lips) {
+      const wa = (P.shapes[a] || P.shapes.rest).lip, wb = (P.shapes[b] || P.shapes.rest).lip;
+      P.parts.lips.style.strokeWidth = mix(wa, wb, k);
+    }
   }
 
   // what each person does at time t
   function animatePerson(P, i, t) {
     const other = 1 - i;
+    const n = P.noise;
     let cur = null;
     for (const ln of LINES) if (ln.start - 0.25 <= t) cur = ln;
     const mine = LINES.filter((ln) => ln.speaker === i && t >= ln.start - 0.3 && t <= ln.end + 0.7)[0];
     const speaking = cur && cur.speaker === i && t >= cur.start - 0.05 && t <= cur.end + 0.08;
+
+    // idle: breathing (a slow rise and fall whose pace wanders), the shoulders shifting, the head swaying
+    const breath = Math.sin(t * 2 * Math.PI / 4.1 + 1.4 * n(t * 0.07, 0.5));
+    const shoulder = [1.2 * n(t * 0.31, 3.5), 1.2 * n(t * 0.29, 4.5)];
 
     // arms: rest, or the line's gesture eased in after it starts and out after it ends
     const w = mine ? smooth((t - mine.start + 0.1) / 0.5) * smooth((mine.end + 0.5 - t) / 0.5) : 0;
@@ -387,7 +438,9 @@
         const wobble = mine.gesture === "wave" ? 16 * Math.sin(t * 9) : mine.gesture === "point" ? 2 * Math.sin(t * 2) : 9 * Math.sin(t * 3.1 + side) + 10 * beat;
         abs += wobble * w * (side ? 1 : -1);
       }
-      setArm(P.arms[side], up, abs, !!g[side] && w > 0.45 && ["explain", "open", "count", "wave"].includes(mine.gesture));
+      up += shoulder[side] * (side ? -1 : 1);
+      setArm(P.arms[side], up, abs, -1.6 * breath + 1.5 * shoulder[side],
+        !!g[side] && w > 0.45 && ["explain", "open", "count", "wave"].includes(mine.gesture));
     });
 
     // head: talking sways and nods on the beats; the listener tilts towards the speaker and nods now and then
@@ -397,42 +450,44 @@
     } else if (cur && cur.speaker === other) {
       tilt = 3 * smooth((t - cur.start) / 0.6) + cur.beats.reduce((s, b, k) => s + (cur.words.length > 8 && k % 3 === 1 ? 4.5 * Math.exp(-(((t - b - 0.25) / 0.2) ** 2)) : 0), 0);
     }
-    const breathe = 2.4 * Math.sin(t * 1.5 + i * 2);
-    P.head.setAttribute("transform", `rotate(${tilt} 304 418)`);
-    P.headBack.setAttribute("transform", `rotate(${tilt} 304 418)`);
-    const lean = cur && t >= cur.start - 0.3 ? (cur.speaker === other ? 1.6 : 0.8) * smooth((t - cur.start + 0.3) / 0.8) : 0;
-    P.torsoG.setAttribute("transform", `translate(0 ${breathe}) rotate(${lean} 300 760)`);
+    tilt += 1.8 * n(t * 0.22, 1.5);
+    const [hx, hy] = P.headPivot;
+    const turn = `translate(${1.6 * n(t * 0.18, 2.5)} ${0.9 * n(t * 0.2, 5.5) - 0.7 * breath}) rotate(${tilt} ${hx} ${hy})`;
+    P.head.setAttribute("transform", turn);
+    P.headBack.setAttribute("transform", turn);
+    const lean = (cur && t >= cur.start - 0.3 ? (cur.speaker === other ? 1.6 : 0.8) * smooth((t - cur.start + 0.3) / 0.8) : 0) + 0.5 * n(t * 0.12, 6.5);
+    const [px, py] = P.torsoPivot;
+    P.torsoG.setAttribute("transform", `translate(0 ${-1.4 * breath}) rotate(${lean} ${px} ${py}) ` +
+      `translate(${px} ${py}) scale(1 ${1 + 0.004 * breath}) translate(${-px} ${-py})`);
 
-    // eyes: at the other person; at the wall screen when it changes (or while pointing at it); blinks
+    // eyes: at the other person; at the wall screen when it changes (or while pointing at it); small glances; blinks
     let look = [6, 0];
     const sc = LINES.filter((ln) => ln.screen && t >= ln.screen.at && t <= ln.screen.at + 1.3)[0];
     if (sc || (mine && mine.gesture === "point" && w > 0.5)) look = [7, -7];
     if (mine && mine.gesture === "think" && w > 0.5) look = [3, -9];
-    const phase = (t + i * 1.3) % 3.7;
-    const blink = phase > 3.55 ? 0.12 : rand(Math.floor((t + i * 1.3) / 3.7) + i * 50) > 0.7 && phase > 1.6 && phase < 1.75 ? 0.12 : 1;
+    const [gx, gy] = glanceAt(P.glances, t);
+    const blink = blinkAt(P.blinks, t);
+    show(P.eyesOpen, blink < 0.6);
+    show(P.eyesClosed, blink >= 0.6);
     P.eyes.forEach((e) => {
-      e.g.setAttribute("transform", `translate(${e.ex} ${e.ey}) scale(1 ${blink}) translate(${-e.ex} ${-e.ey})`);
-      e.pupil.setAttribute("transform", `translate(${look[0] * e.k} ${look[1] * e.k})`);
+      if (!e.g) return;
+      e.g.setAttribute("transform", `translate(${e.cx} ${e.cy}) scale(1 ${1 - 1.2 * Math.min(blink, 0.6)}) translate(${-e.cx} ${-e.cy})`);
+      if (e.pupil) e.pupil.setAttribute("transform", `translate(${(look[0] + gx) * 0.5} ${(look[1] + gy) * 0.5})`);
     });
 
-    // brows: raised for questions and curiosity, knitted for concern
+    // brows: raised for questions and curiosity, knitted for concern; a little lift as they talk
     const line = mine || (cur && cur.speaker === i ? cur : null);
     const mood = line ? line.mood : "neutral";
     const ask = line && /\?\s*$/.test(line.say) ? 1 : 0;
     const lift = (mood === "curious" ? 7 : mood === "excited" || mood === "happy" ? 4 : 0) + ask * 6;
-    P.brows.forEach((b, k) => {
+    const raise = lift * 0.7 * (line ? smooth((t - line.start + 0.2) / 0.4) : 0) + (speaking ? 0.8 + 0.8 * n(t * 0.9, 7.5) : 0);
+    P.brows.forEach((br, k) => {
+      if (!br.b) return;
       const knit = mood === "concerned" ? (k === 0 ? 8 : -8) : 0;
-      b.setAttribute("transform", `translate(0 ${-lift * 0.7 * (line ? smooth((t - line.start + 0.2) / 0.4) : 0)}) rotate(${knit * 0.7} ${b.ex} ${b.ey})`);
+      br.b.setAttribute("transform", `translate(0 ${-raise}) rotate(${knit * 0.7} ${br.cx} ${br.cy})`);
     });
 
-    // mouth: the phoneme shapes while talking, a smile otherwise
-    let shapeName = (cur && cur.speaker === other && ["happy", "excited"].includes(cur.mood)) || mood === "happy" ? "H" : "X";
-    if (speaking && cur.mouth.length) {
-      let s = "X";
-      for (const [mt, ms] of cur.mouth) { if (mt > t) break; s = ms; }
-      shapeName = s;
-    }
-    for (const [name, g] of Object.entries(P.shapes)) g.setAttribute("display", name === shapeName ? "inline" : "none");
+    drawMouth(P, t);
   }
 
   // ── the desk (in front of the people's bodies, behind their arms) ──────────
@@ -566,6 +621,10 @@
   }
 
   function build() {
+    // the morphs are set by seek(t) only: GSAP's own frame loop stays asleep (it would keep the page "animating",
+    // and Chrome then rasterises a frame differently depending on the frames before it)
+    gsap.registerPlugin(MorphSVGPlugin);
+    gsap.ticker.sleep();
     const stage = document.getElementById("stage");
     stage.className = "theme-" + (V.brand ? "daylight" : V.theme || "midnight");   // a company's own colours: a light office
     document.body.className = stage.className + (window.RENDER ? "" : " preview");

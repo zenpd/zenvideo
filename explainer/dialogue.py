@@ -18,8 +18,10 @@ import re
 from explainer.planner import WPM, _cue, _said, _text, sentences
 from ppt.writer import StoryError, _numbers_in, _scrub, _stated, _vocab, chat_json
 
-# id -> look (drawn by explainer/web/office.js) and default voice: British office people in business dress, with
-# British voices. outfit: blazer (jacket top2 over shirt top, a tie if given), knit (V-neck over a shirt) or blouse.
+# id -> look and default voice: British office people in business dress, with British voices. Each one is drawn in
+# explainer/characters/<id>.svg (an Inkscape file the conversation player animates); the colours here are for the
+# studio's cast picker and should match the drawing. outfit: blazer (jacket top2 over shirt top, a tie if given),
+# knit (V-neck over a shirt) or blouse.
 CAST = {
     "emily":     {"name": "Emily", "voice": "bf_emma", "skin": "#f5d5c0", "hair": "#5a3a24", "hair_style": "long",
                   "outfit": "blazer", "top": "#f4f6f9", "top2": "#1f3b5c", "glasses": False, "beard": False,

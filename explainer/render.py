@@ -28,6 +28,10 @@ from demo.render import build_cues, write_ass, write_srt
 from ppt.icons import ICONS
 
 WEB = Path(__file__).resolve().parent / "web"
+CHARACTERS = Path(__file__).resolve().parent / "characters"     # the conversation's people, Inkscape SVGs by cast id
+# GSAP and its MorphSVG plugin (3.14.2, free under GreenSock's standard no-charge licence), for the conversation's
+# mouth morphs; inlined so player.html stays one self-contained file
+LIBS = {"office": ("vendor/gsap.min.js", "vendor/MorphSVGPlugin.min.js")}
 REPO = Path(__file__).resolve().parent.parent
 MUSIC = REPO / "music" / "corporate.mp3"
 SIZE = (1920, 1080)
@@ -43,13 +47,26 @@ def write_player(work_dir: Path, timeline: dict, theme: str = "midnight") -> Pat
             # the player needs scene and item times only, not every word
             "scenes": [{k: v for k, v in sc.items() if k != "words"} for sc in timeline["scenes"]]}
     page = {"conversation": "office", "presenters": "stage"}.get(timeline.get("style"), "player")   # which player draws it
+    if page == "office":
+        data["characters"] = {c["id"]: _character(c["id"], i) for i, c in enumerate(timeline["cast"])}
+    libs = "\n".join((WEB / f).read_text(encoding="utf-8") for f in LIBS.get(page, ()))
     html = (WEB / f"{page}.html").read_text(encoding="utf-8")
-    html = (html.replace("/*CSS*/", (WEB / f"{page}.css").read_text(encoding="utf-8"))
+    html = (html.replace("/*LIBS*/", libs.replace("</script", "<\\/script"))
+            .replace("/*CSS*/", (WEB / f"{page}.css").read_text(encoding="utf-8"))
             .replace("/*DATA*/", "window.VIDEO = " + json.dumps(data, ensure_ascii=False).replace("</", "<\\/") + ";")
             .replace("/*JS*/", (WEB / f"{page}.js").read_text(encoding="utf-8")))
     out = work_dir / "player.html"
     out.write_text(html, encoding="utf-8")
     return out
+
+
+def _character(cast_id: str, i: int) -> str:
+    """A person's drawing: explainer/characters/<id>.svg, or the default cast's for their side if it has none."""
+    from explainer.dialogue import DEFAULT_CAST
+    f = CHARACTERS / f"{cast_id}.svg"
+    if not f.exists():
+        f = CHARACTERS / f"{DEFAULT_CAST[min(i, 1)]}.svg"
+    return f.read_text(encoding="utf-8")
 
 
 def mix_audio(work_dir: Path, duration: float, music: bool = True) -> Path:

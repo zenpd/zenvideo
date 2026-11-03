@@ -1,0 +1,312 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd" xmlns:xlink="http://www.w3.org/1999/xlink" width="600" height="860" viewBox="0 0 600 860" inkscape:version="1.3">
+<title>Harry - conversation character</title>
+<sodipodi:namedview id="namedview" pagecolor="#ffffff" inkscape:document-units="px"/>
+<defs id="defs">
+<clipPath id="clip_eye_L">
+<path d="M259,288 C266,274 282,274 289,287 C282,296 266,296 259,288 Z"/>
+</clipPath>
+<clipPath id="clip_eye_R">
+<path d="M321,288 C328,274 344,274 351,287 C344,296 328,296 321,288 Z"/>
+</clipPath>
+</defs>
+<g id="rig" style="display:none" inkscape:label="rig" inkscape:groupmode="layer">
+<desc>Pivots: the head (and hair_back) turn about pivot_head, the body leans about pivot_torso.</desc>
+<circle cx="304" cy="418" r="6" fill="#ff00ff" id="pivot_head" inkscape:label="pivot_head"/>
+<circle cx="300" cy="760" r="6" fill="#ff00ff" id="pivot_torso" inkscape:label="pivot_torso"/>
+</g>
+<g id="hair_back" inkscape:label="hair_back" inkscape:groupmode="layer"/>
+<g id="body" inkscape:label="body" inkscape:groupmode="layer">
+<path d="M274,350 L336,350 L340,474 C322,488 290,488 270,474 Z" fill="#d2ae94"/>
+<path d="M274,380 C292,412 324,414 338,384 L340,418 C322,434 290,434 272,418 Z" fill="#b1937c" opacity="0.5"/>
+<path d="M144,812 L150,570 C152,514 180,486 226,474 L274,462 L338,462 L386,474 C430,486 454,514 454,570 L460,812 Z" fill="#24395c"/>
+<path d="M404,478 C438,492 454,520 454,570 L460,812 L414,812 C420,700 424,580 404,478 Z" fill="#1e2f4b"/>
+<path d="M196,520 C204,600 206,700 200,812" fill="none" stroke="#1f314f" stroke-width="4" stroke-linecap="round"/>
+<path d="M266,462 L344,462 L305,556 Z" fill="#f4f6f9"/>
+<path d="M276,458 L305,494 L292,510 L262,468 Z" fill="#dcdde0"/>
+<path d="M334,458 L305,494 L318,510 L348,468 Z" fill="#d2d4d6"/>
+<path d="M262,462 L305,562 L348,462" fill="none" stroke="#1c2c48" stroke-width="10" stroke-linejoin="round"/>
+</g>
+<g id="head" inkscape:label="head" inkscape:groupmode="layer">
+<g transform="translate(304 418) scale(1.06) translate(-304 -400)">
+<g transform="matrix(0.81 0 0 0.853 61 47.3)"/>
+<g id="face" inkscape:label="face">
+<path d="M234,272 C214,264 206,290 212,308 C216,322 228,326 238,318 Z" fill="#d2ae94"/>
+<path d="M230,282 C220,282 218,298 224,306" fill="none" stroke="#b1937c" stroke-width="3" stroke-linecap="round"/>
+<path d="M228,282 C226,228 260,194 304,194 C352,194 380,228 378,282 C377,318 368,346 352,366 C338,384 322,394 306,394 C286,394 264,384 250,366 C236,348 229,318 228,282 Z" fill="#efc6a8"/>
+<path d="M378,282 C377,318 368,346 352,366 C338,384 322,394 306,394 C332,380 354,350 362,312 C366,290 368,266 364,238 C374,252 378,266 378,282 Z" fill="#d2ae94"/>
+<ellipse cx="272" cy="332" rx="15" ry="8" fill="#ff5c5c" opacity="0.07"/>
+<ellipse cx="346" cy="332" rx="12" ry="7" fill="#ff5c5c" opacity="0.06"/>
+<path d="M261,273 C269,267 281,267 288,274" fill="none" stroke="#b1937c" stroke-width="1.4" opacity="0.35" stroke-linecap="round"/>
+<path d="M323,273 C331,267 343,267 350,274" fill="none" stroke="#b1937c" stroke-width="1.4" opacity="0.35" stroke-linecap="round"/>
+</g>
+<g id="eyes_open" inkscape:label="eyes_open">
+<g id="eye_L" inkscape:label="eye_L">
+<g transform="translate(274 288) scale(1 1) translate(-274 -288)">
+<path d="M259,288 C266,274 282,274 289,287 C282,296 266,296 259,288 Z" fill="#fbfaf7"/>
+<g clip-path="url(#clip_eye_L)">
+<g id="pupil_L" inkscape:label="pupil_L">
+<circle cx="276" cy="286" r="7" fill="#5a6f86"/>
+<circle cx="276" cy="286" r="7" fill="none" stroke="#323d4a" stroke-width="1.3"/>
+<circle cx="276" cy="286" r="3.3" fill="#120e12"/>
+<circle cx="278.5" cy="283" r="1.9" fill="#fff"/>
+</g>
+<path d="M259,280 C268,271 282,271 289,281 L289,287 C282,274 266,274 259,288 Z" fill="#b1937c" opacity="0.18"/>
+</g>
+<path d="M258,289 C265,273 283,273 290,287" fill="none" stroke="#2a1a18" stroke-width="2.8" stroke-linecap="round"/>
+</g>
+</g>
+<g id="eye_R" inkscape:label="eye_R">
+<g transform="translate(336 288) scale(0.88 1) translate(-336 -288)">
+<path d="M321,288 C328,274 344,274 351,287 C344,296 328,296 321,288 Z" fill="#fbfaf7"/>
+<g clip-path="url(#clip_eye_R)">
+<g id="pupil_R" inkscape:label="pupil_R">
+<circle cx="338" cy="286" r="7" fill="#5a6f86"/>
+<circle cx="338" cy="286" r="7" fill="none" stroke="#323d4a" stroke-width="1.3"/>
+<circle cx="338" cy="286" r="3.3" fill="#120e12"/>
+<circle cx="340.5" cy="283" r="1.9" fill="#fff"/>
+</g>
+<path d="M321,280 C330,271 344,271 351,281 L351,287 C344,274 328,274 321,288 Z" fill="#b1937c" opacity="0.18"/>
+</g>
+<path d="M320,289 C327,273 345,273 352,287" fill="none" stroke="#2a1a18" stroke-width="2.8" stroke-linecap="round"/>
+</g>
+</g>
+</g>
+<g id="eyes_closed" style="display:none" inkscape:label="eyes_closed">
+<g id="eye_L_closed" inkscape:label="eye_L_closed">
+<g transform="translate(274 288) scale(1 1) translate(-274 -288)">
+<path d="M258,288 C266,275 282,275 290,287 C282,296 266,296 258,288 Z" fill="#e1ba9e"/>
+<path d="M259,289 C267,294 281,294 289,288" fill="none" stroke="#2a1a18" stroke-width="2.6" stroke-linecap="round"/>
+</g>
+</g>
+<g id="eye_R_closed" inkscape:label="eye_R_closed">
+<g transform="translate(336 288) scale(0.88 1) translate(-336 -288)">
+<path d="M320,288 C328,275 344,275 352,287 C344,296 328,296 320,288 Z" fill="#e1ba9e"/>
+<path d="M321,289 C329,294 343,294 351,288" fill="none" stroke="#2a1a18" stroke-width="2.6" stroke-linecap="round"/>
+</g>
+</g>
+</g>
+<g id="brow_L" inkscape:label="brow_L">
+<path d="M256,267 C266,258 282,256 293,261 L293,265 C282,261 266,263 256,270 Z" fill="#6e3e24" stroke="#6e3e24" stroke-width="1.5" stroke-linejoin="round"/>
+</g>
+<g id="brow_R" inkscape:label="brow_R">
+<path d="M320.16,267 C328.96,258 343.04,256 352.72,261 L352.72,265 C343.04,261 328.96,263 320.16,270 Z" fill="#6e3e24" stroke="#6e3e24" stroke-width="1.5" stroke-linejoin="round"/>
+</g>
+<g id="nose" inkscape:label="nose">
+<path d="M324,312 C328,322 332,328 331,333 C330,339 321,341 313,337" fill="none" stroke="#b1937c" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+<ellipse cx="320" cy="343" rx="10" ry="2.6" fill="#b1937c" opacity="0.25"/>
+</g>
+<g id="mouth" transform="translate(318,362) scale(0.68)" inkscape:label="mouth">
+<defs>
+<clipPath id="mouth_rest_clip">
+<use xlink:href="#mouth_rest_inner"/>
+</clipPath>
+<clipPath id="mouth_A_clip">
+<use xlink:href="#mouth_A_inner"/>
+</clipPath>
+<clipPath id="mouth_B_clip">
+<use xlink:href="#mouth_B_inner"/>
+</clipPath>
+<clipPath id="mouth_C_clip">
+<use xlink:href="#mouth_C_inner"/>
+</clipPath>
+<clipPath id="mouth_D_clip">
+<use xlink:href="#mouth_D_inner"/>
+</clipPath>
+<clipPath id="mouth_E_clip">
+<use xlink:href="#mouth_E_inner"/>
+</clipPath>
+<clipPath id="mouth_F_clip">
+<use xlink:href="#mouth_F_inner"/>
+</clipPath>
+<clipPath id="mouth_G_clip">
+<use xlink:href="#mouth_G_inner"/>
+</clipPath>
+<clipPath id="mouth_H_clip">
+<use xlink:href="#mouth_H_inner"/>
+</clipPath>
+<clipPath id="mouth_smile_clip">
+<use xlink:href="#mouth_smile_inner"/>
+</clipPath>
+</defs>
+<g id="mouth_rest" inkscape:label="mouth_rest">
+<desc>at rest</desc>
+<path d="M-23,-3 C-12.65,3.93 12.65,3.93 23,-3 C12.65,3.93 -12.65,3.93 -23,-3 Z" fill="#3a1216" id="mouth_rest_inner" inkscape:label="inner"/>
+<g clip-path="url(#mouth_rest_clip)">
+<path d="M-10,9 C-10,6.79 -5.52,5 0,5 C5.52,5 10,6.79 10,9 C10,11.21 5.52,13 0,13 C-5.52,13 -10,11.21 -10,9 Z" fill="#cf646a" id="mouth_rest_tongue" inkscape:label="tongue"/>
+<path d="M-14,2 C-5.6,0.5 5.6,0.5 14,2 L14,7 L-14,7 Z" fill="#f1eee8" id="mouth_rest_teeth_low" inkscape:label="teeth_low"/>
+<path d="M-16,-4 L16,-4 L16,1 C6.4,3 -6.4,3 -16,1 Z" fill="#ffffff" id="mouth_rest_teeth" inkscape:label="teeth"/>
+</g>
+<path d="M-23,-3 C-12.65,3.93 12.65,3.93 23,-3 C12.65,3.93 -12.65,3.93 -23,-3 Z" fill="none" stroke="#b8786a" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" id="mouth_rest_lips" inkscape:label="lips"/>
+</g>
+<g id="mouth_A" style="display:none" inkscape:label="mouth_A">
+<desc>M B P - lips pressed</desc>
+<path d="M-21,-1 C-11.55,3 11.55,3 21,-1 C11.55,3 -11.55,3 -21,-1 Z" fill="#3a1216" id="mouth_A_inner" inkscape:label="inner"/>
+<g clip-path="url(#mouth_A_clip)">
+<path d="M-10,9 C-10,6.79 -5.52,5 0,5 C5.52,5 10,6.79 10,9 C10,11.21 5.52,13 0,13 C-5.52,13 -10,11.21 -10,9 Z" fill="#cf646a" id="mouth_A_tongue" inkscape:label="tongue"/>
+<path d="M-14,2 C-5.6,0.5 5.6,0.5 14,2 L14,7 L-14,7 Z" fill="#f1eee8" id="mouth_A_teeth_low" inkscape:label="teeth_low"/>
+<path d="M-16,-4 L16,-4 L16,1 C6.4,3 -6.4,3 -16,1 Z" fill="#ffffff" id="mouth_A_teeth" inkscape:label="teeth"/>
+</g>
+<path d="M-21,-1 C-11.55,3 11.55,3 21,-1 C11.55,3 -11.55,3 -21,-1 Z" fill="none" stroke="#b8786a" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" id="mouth_A_lips" inkscape:label="lips"/>
+</g>
+<g id="mouth_B" style="display:none" inkscape:label="mouth_B">
+<desc>K S T D N, EE - teeth together</desc>
+<path d="M-24,-1 C-13.2,-5 13.2,-5 24,-1 C13.2,7.67 -13.2,7.67 -24,-1 Z" fill="#3a1216" id="mouth_B_inner" inkscape:label="inner"/>
+<g clip-path="url(#mouth_B_clip)">
+<path d="M-10,10 C-10,7.79 -5.52,6 0,6 C5.52,6 10,7.79 10,10 C10,12.21 5.52,14 0,14 C-5.52,14 -10,12.21 -10,10 Z" fill="#cf646a" id="mouth_B_tongue" inkscape:label="tongue"/>
+<path d="M-17,1.4 C-6.8,-0.1 6.8,-0.1 17,1.4 L17,8 L-17,8 Z" fill="#f1eee8" id="mouth_B_teeth_low" inkscape:label="teeth_low"/>
+<path d="M-19,-6 L19,-6 L19,-0.6 C7.6,1.4 -7.6,1.4 -19,-0.6 Z" fill="#ffffff" id="mouth_B_teeth" inkscape:label="teeth"/>
+</g>
+<path d="M-24,-1 C-13.2,-5 13.2,-5 24,-1 C13.2,7.67 -13.2,7.67 -24,-1 Z" fill="none" stroke="#b8786a" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" id="mouth_B_lips" inkscape:label="lips"/>
+</g>
+<g id="mouth_C" style="display:none" inkscape:label="mouth_C">
+<desc>EH AE - open</desc>
+<path d="M-23,-1.5 C-13.8,-10.17 13.8,-10.17 23,-1.5 C13.8,15.17 -13.8,15.17 -23,-1.5 Z" fill="#3a1216" id="mouth_C_inner" inkscape:label="inner"/>
+<g clip-path="url(#mouth_C_clip)">
+<path d="M-12,11 C-12,8.24 -6.63,6 0,6 C6.63,6 12,8.24 12,11 C12,13.76 6.63,16 0,16 C-6.63,16 -12,13.76 -12,11 Z" fill="#cf646a" id="mouth_C_tongue" inkscape:label="tongue"/>
+<path d="M-14,8 C-5.6,6.5 5.6,6.5 14,8 L14,14 L-14,14 Z" fill="#f1eee8" id="mouth_C_teeth_low" inkscape:label="teeth_low"/>
+<path d="M-16,-10 L16,-10 L16,-4 C6.4,-2 -6.4,-2 -16,-4 Z" fill="#ffffff" id="mouth_C_teeth" inkscape:label="teeth"/>
+</g>
+<path d="M-23,-1.5 C-13.8,-10.17 13.8,-10.17 23,-1.5 C13.8,15.17 -13.8,15.17 -23,-1.5 Z" fill="none" stroke="#b8786a" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" id="mouth_C_lips" inkscape:label="lips"/>
+</g>
+<g id="mouth_D" style="display:none" inkscape:label="mouth_D">
+<desc>AA - wide open</desc>
+<path d="M-21,0 C-14.7,-18.67 14.7,-18.67 21,0 C14.7,26.67 -14.7,26.67 -21,0 Z" fill="#3a1216" id="mouth_D_inner" inkscape:label="inner"/>
+<g clip-path="url(#mouth_D_clip)">
+<path d="M-12,16 C-12,12.69 -6.63,10 0,10 C6.63,10 12,12.69 12,16 C12,19.31 6.63,22 0,22 C-6.63,22 -12,19.31 -12,16 Z" fill="#cf646a" id="mouth_D_tongue" inkscape:label="tongue"/>
+<path d="M-12,17 C-4.8,15.5 4.8,15.5 12,17 L12,24 L-12,24 Z" fill="#f1eee8" id="mouth_D_teeth_low" inkscape:label="teeth_low"/>
+<path d="M-14,-16 L14,-16 L14,-10 C5.6,-8 -5.6,-8 -14,-10 Z" fill="#ffffff" id="mouth_D_teeth" inkscape:label="teeth"/>
+</g>
+<path d="M-21,0 C-14.7,-18.67 14.7,-18.67 21,0 C14.7,26.67 -14.7,26.67 -21,0 Z" fill="none" stroke="#b8786a" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" id="mouth_D_lips" inkscape:label="lips"/>
+</g>
+<g id="mouth_E" style="display:none" inkscape:label="mouth_E">
+<desc>AO ER - a little round</desc>
+<path d="M-16,0 C-13.6,-12 13.6,-12 16,0 C13.6,16 -13.6,16 -16,0 Z" fill="#3a1216" id="mouth_E_inner" inkscape:label="inner"/>
+<g clip-path="url(#mouth_E_clip)">
+<path d="M-9,10 C-9,7.79 -4.97,6 0,6 C4.97,6 9,7.79 9,10 C9,12.21 4.97,14 0,14 C-4.97,14 -9,12.21 -9,10 Z" fill="#cf646a" id="mouth_E_tongue" inkscape:label="tongue"/>
+<path d="M-10,9 C-4,7.5 4,7.5 10,9 L10,15 L-10,15 Z" fill="#f1eee8" id="mouth_E_teeth_low" inkscape:label="teeth_low"/>
+<path d="M-11,-11 L11,-11 L11,-6 C4.4,-4 -4.4,-4 -11,-6 Z" fill="#ffffff" id="mouth_E_teeth" inkscape:label="teeth"/>
+</g>
+<path d="M-16,0 C-13.6,-12 13.6,-12 16,0 C13.6,16 -13.6,16 -16,0 Z" fill="none" stroke="#b8786a" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" id="mouth_E_lips" inkscape:label="lips"/>
+</g>
+<g id="mouth_F" style="display:none" inkscape:label="mouth_F">
+<desc>OO OW W - puckered</desc>
+<path d="M-10,0.5 C-10,-6.83 10,-6.83 10,0.5 C10,10.5 -10,10.5 -10,0.5 Z" fill="#3a1216" id="mouth_F_inner" inkscape:label="inner"/>
+<g clip-path="url(#mouth_F_clip)">
+<path d="M-6,7 C-6,5.34 -3.31,4 0,4 C3.31,4 6,5.34 6,7 C6,8.66 3.31,10 0,10 C-3.31,10 -6,8.66 -6,7 Z" fill="#cf646a" id="mouth_F_tongue" inkscape:label="tongue"/>
+<path d="M-6,6 C-2.4,4.5 2.4,4.5 6,6 L6,10 L-6,10 Z" fill="#f1eee8" id="mouth_F_teeth_low" inkscape:label="teeth_low"/>
+<path d="M-7,-7 L7,-7 L7,-3 C2.8,-1 -2.8,-1 -7,-3 Z" fill="#ffffff" id="mouth_F_teeth" inkscape:label="teeth"/>
+</g>
+<path d="M-10,0.5 C-10,-6.83 10,-6.83 10,0.5 C10,10.5 -10,10.5 -10,0.5 Z" fill="none" stroke="#b8786a" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" id="mouth_F_lips" inkscape:label="lips"/>
+</g>
+<g id="mouth_G" style="display:none" inkscape:label="mouth_G">
+<desc>F V - teeth on the lip</desc>
+<path d="M-19,-0.5 C-11.4,-9.17 11.4,-9.17 19,-0.5 C11.4,3.5 -11.4,3.5 -19,-0.5 Z" fill="#3a1216" id="mouth_G_inner" inkscape:label="inner"/>
+<g clip-path="url(#mouth_G_clip)">
+<path d="M-8,8 C-8,6.34 -4.42,5 0,5 C4.42,5 8,6.34 8,8 C8,9.66 4.42,11 0,11 C-4.42,11 -8,9.66 -8,8 Z" fill="#cf646a" id="mouth_G_tongue" inkscape:label="tongue"/>
+<path d="M-15,6 C-6,4.5 6,4.5 15,6 L15,10 L-15,10 Z" fill="#f1eee8" id="mouth_G_teeth_low" inkscape:label="teeth_low"/>
+<path d="M-17,-9 L17,-9 L17,4 C6.8,6 -6.8,6 -17,4 Z" fill="#ffffff" id="mouth_G_teeth" inkscape:label="teeth"/>
+</g>
+<path d="M-19,-0.5 C-11.4,-9.17 11.4,-9.17 19,-0.5 C11.4,3.5 -11.4,3.5 -19,-0.5 Z" fill="none" stroke="#b8786a" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" id="mouth_G_lips" inkscape:label="lips"/>
+</g>
+<g id="mouth_H" style="display:none" inkscape:label="mouth_H">
+<desc>L TH - tongue up</desc>
+<path d="M-21,-1 C-12.6,-13 12.6,-13 21,-1 C12.6,17.67 -12.6,17.67 -21,-1 Z" fill="#3a1216" id="mouth_H_inner" inkscape:label="inner"/>
+<g clip-path="url(#mouth_H_clip)">
+<path d="M-9,-2 C-9,-5.31 -4.97,-8 0,-8 C4.97,-8 9,-5.31 9,-2 C9,1.31 4.97,4 0,4 C-4.97,4 -9,1.31 -9,-2 Z" fill="#cf646a" id="mouth_H_tongue" inkscape:label="tongue"/>
+<path d="M-13,10 C-5.2,8.5 5.2,8.5 13,10 L13,16 L-13,16 Z" fill="#f1eee8" id="mouth_H_teeth_low" inkscape:label="teeth_low"/>
+<path d="M-15,-12 L15,-12 L15,-6.5 C6,-4.5 -6,-4.5 -15,-6.5 Z" fill="#ffffff" id="mouth_H_teeth" inkscape:label="teeth"/>
+</g>
+<path d="M-21,-1 C-12.6,-13 12.6,-13 21,-1 C12.6,17.67 -12.6,17.67 -21,-1 Z" fill="none" stroke="#b8786a" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" id="mouth_H_lips" inkscape:label="lips"/>
+</g>
+<g id="mouth_smile" style="display:none" inkscape:label="mouth_smile">
+<desc>listening, pleased (not lip-sync)</desc>
+<path d="M-27,-6 C-14.85,2.67 14.85,2.67 27,-6 C14.85,14 -14.85,14 -27,-6 Z" fill="#3a1216" id="mouth_smile_inner" inkscape:label="inner"/>
+<g clip-path="url(#mouth_smile_clip)">
+<path d="M-10,9 C-10,6.79 -5.52,5 0,5 C5.52,5 10,6.79 10,9 C10,11.21 5.52,13 0,13 C-5.52,13 -10,11.21 -10,9 Z" fill="#cf646a" id="mouth_smile_tongue" inkscape:label="tongue"/>
+<path d="M-17,6 C-6.8,4.5 6.8,4.5 17,6 L17,11 L-17,11 Z" fill="#f1eee8" id="mouth_smile_teeth_low" inkscape:label="teeth_low"/>
+<path d="M-20,-2 L20,-2 L20,4.5 C8,6.5 -8,6.5 -20,4.5 Z" fill="#ffffff" id="mouth_smile_teeth" inkscape:label="teeth"/>
+</g>
+<path d="M-27,-6 C-14.85,2.67 14.85,2.67 27,-6 C14.85,14 -14.85,14 -27,-6 Z" fill="none" stroke="#b8786a" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" id="mouth_smile_lips" inkscape:label="lips"/>
+</g>
+</g>
+<g id="glasses" fill="rgba(255,255,255,.12)" stroke="#1f2937" stroke-width="3.6" inkscape:label="glasses">
+<rect x="250" y="272" width="48" height="34" rx="11"/>
+<rect x="314" y="272" width="44" height="34" rx="11"/>
+<path d="M298,286 Q306,280 314,286" fill="none"/>
+<path d="M250,284 L232,282" fill="none"/>
+</g>
+<g id="hair" inkscape:label="hair">
+<path d="M224,278 C214,208 262,176 314,178 C362,180 392,214 384,268 C376,238 354,222 324,220 C300,232 266,234 244,222 C234,240 230,258 228,280 Z" fill="#7a4528" opacity="1"/>
+</g>
+</g>
+</g>
+<g id="arms" inkscape:label="arms" inkscape:groupmode="layer">
+<g id="arm_L" transform="translate(184,500) rotate(8)" inkscape:label="arm_L">
+<path d="M-29,0 C-29,-22 29,-22 29,0 L24,145 C24,165 -24,165 -24,145 Z" fill="#233758"/>
+<path d="M14,-12 C24,-8 29,-4 29,0 L24,145 C24,157 18,163 10,164 Z" fill="#1e304d"/>
+<g id="forearm_L" transform="translate(0,145) rotate(-86)" inkscape:label="forearm_L">
+<path d="M-25,0 C-25,-22 25,-22 25,0 L21,96 L-21,96 Z" fill="#233758"/>
+<path d="M12,-16 C20,-10 25,-5 25,0 L21,96 L10,96 Z" fill="#1e304d"/>
+<rect x="-22" y="86" width="44" height="13" rx="4" fill="#f4f6f9"/>
+<g transform="translate(0,98) scale(1.2 1.2)">
+<g id="hand_L_relaxed" inkscape:label="hand_L_relaxed">
+<path d="M-16,0 C-19,18 -20,36 -17,52 C-14,66 -5,73 4,71 C13,69 18,57 18,42 C19,26 18,11 16,0 Z" fill="#efc6a8"/>
+<path d="M-8,46 L-7.5,66" stroke="#c4a28a" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M-1.5,46 L-1,66" stroke="#c4a28a" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M5,46 L5.5,66" stroke="#c4a28a" stroke-width="1.6" stroke-linecap="round"/>
+<g transform="translate(13 12) rotate(56)">
+<path d="M-2,-6 C10,-6 20,2 24,14 C26,22 20,26 14,22 C8,18 2,10 -2,6 Z" fill="#efc6a8"/>
+<path d="M6,2 C10,6 14,12 16,16" fill="none" stroke="#c4a28a" stroke-width="1.4" stroke-linecap="round"/>
+</g>
+</g>
+<g id="hand_L_open" style="display:none" inkscape:label="hand_L_open">
+<rect x="-16.5" y="28" width="9" height="34" rx="4.5" fill="#efc6a8" transform="rotate(-10 -12 32)"/>
+<rect x="-8.5" y="28" width="9" height="39" rx="4.5" fill="#efc6a8" transform="rotate(-3 -4 32)"/>
+<rect x="-0.5" y="28" width="9" height="38" rx="4.5" fill="#efc6a8" transform="rotate(3 4 32)"/>
+<rect x="7.5" y="28" width="9" height="32" rx="4.5" fill="#efc6a8" transform="rotate(10 12 32)"/>
+<path d="M-16,0 C-19,14 -20,26 -18,38 C-9,42 9,42 18,38 C19,26 19,14 16,0 Z" fill="#efc6a8"/>
+<path d="M-10,28 C-2,32 6,31 12,26" fill="none" stroke="#c4a28a" stroke-width="1.4" stroke-linecap="round"/>
+<g transform="translate(14 10) rotate(22)">
+<path d="M-2,-6 C10,-6 20,2 24,14 C26,22 20,26 14,22 C8,18 2,10 -2,6 Z" fill="#efc6a8"/>
+<path d="M6,2 C10,6 14,12 16,16" fill="none" stroke="#c4a28a" stroke-width="1.4" stroke-linecap="round"/>
+</g>
+</g>
+</g>
+</g>
+</g>
+<g id="arm_R" transform="translate(416,500) rotate(-8)" inkscape:label="arm_R">
+<path d="M-29,0 C-29,-22 29,-22 29,0 L24,145 C24,165 -24,165 -24,145 Z" fill="#233758"/>
+<path d="M14,-12 C24,-8 29,-4 29,0 L24,145 C24,157 18,163 10,164 Z" fill="#1e304d"/>
+<g id="forearm_R" transform="translate(0,145) rotate(86)" inkscape:label="forearm_R">
+<path d="M-25,0 C-25,-22 25,-22 25,0 L21,96 L-21,96 Z" fill="#233758"/>
+<path d="M12,-16 C20,-10 25,-5 25,0 L21,96 L10,96 Z" fill="#1e304d"/>
+<rect x="-22" y="86" width="44" height="13" rx="4" fill="#f4f6f9"/>
+<g transform="translate(0,98) scale(-1.2 1.2)">
+<g id="hand_R_relaxed" inkscape:label="hand_R_relaxed">
+<path d="M-16,0 C-19,18 -20,36 -17,52 C-14,66 -5,73 4,71 C13,69 18,57 18,42 C19,26 18,11 16,0 Z" fill="#efc6a8"/>
+<path d="M-8,46 L-7.5,66" stroke="#c4a28a" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M-1.5,46 L-1,66" stroke="#c4a28a" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M5,46 L5.5,66" stroke="#c4a28a" stroke-width="1.6" stroke-linecap="round"/>
+<g transform="translate(13 12) rotate(56)">
+<path d="M-2,-6 C10,-6 20,2 24,14 C26,22 20,26 14,22 C8,18 2,10 -2,6 Z" fill="#efc6a8"/>
+<path d="M6,2 C10,6 14,12 16,16" fill="none" stroke="#c4a28a" stroke-width="1.4" stroke-linecap="round"/>
+</g>
+</g>
+<g id="hand_R_open" style="display:none" inkscape:label="hand_R_open">
+<rect x="-16.5" y="28" width="9" height="34" rx="4.5" fill="#efc6a8" transform="rotate(-10 -12 32)"/>
+<rect x="-8.5" y="28" width="9" height="39" rx="4.5" fill="#efc6a8" transform="rotate(-3 -4 32)"/>
+<rect x="-0.5" y="28" width="9" height="38" rx="4.5" fill="#efc6a8" transform="rotate(3 4 32)"/>
+<rect x="7.5" y="28" width="9" height="32" rx="4.5" fill="#efc6a8" transform="rotate(10 12 32)"/>
+<path d="M-16,0 C-19,14 -20,26 -18,38 C-9,42 9,42 18,38 C19,26 19,14 16,0 Z" fill="#efc6a8"/>
+<path d="M-10,28 C-2,32 6,31 12,26" fill="none" stroke="#c4a28a" stroke-width="1.4" stroke-linecap="round"/>
+<g transform="translate(14 10) rotate(22)">
+<path d="M-2,-6 C10,-6 20,2 24,14 C26,22 20,26 14,22 C8,18 2,10 -2,6 Z" fill="#efc6a8"/>
+<path d="M6,2 C10,6 14,12 16,16" fill="none" stroke="#c4a28a" stroke-width="1.4" stroke-linecap="round"/>
+</g>
+</g>
+</g>
+</g>
+</g>
+</g>
+</svg>

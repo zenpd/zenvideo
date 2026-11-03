@@ -11,6 +11,8 @@
   const TICKS = [];
   const NS = "http://www.w3.org/2000/svg";
   const E = { out: "cubic-bezier(.16,1,.3,1)", back: "cubic-bezier(.34,1.56,.64,1)", inOut: "cubic-bezier(.65,0,.35,1)" };
+  // the timeline's Preston Blair shapes (explainer.voice.BLAIR) -> this player's own mouths
+  const FROM_BLAIR = { A: "M", B: "C", C: "E", D: "A", E: "O", F: "U", G: "F", H: "C", X: "X" };
 
   // ── helpers ────────────────────────────────────────────────────────────────
   function el(tag, cls, parent, text) {
@@ -288,7 +290,7 @@
     S("path", { d: "M2,-2 C4,8 7,15 3,20 C1,22 -3,21 -5,19", fill: "none", stroke: skinDD, "stroke-width": 2.2, "stroke-linecap": "round" }, face);
     S("ellipse", { cx: -30, cy: 18, rx: 9, ry: 5, fill: "#ff6b6b", opacity: fem ? 0.16 : 0.08 }, face);
     S("ellipse", { cx: 30, cy: 18, rx: 9, ry: 5, fill: "#ff6b6b", opacity: fem ? 0.16 : 0.08 }, face);
-    // mouth shapes (see explainer.voice.VISEME)
+    // mouth shapes (the timeline's are mapped to these by FROM_BLAIR)
     const mouthG = S("g", { transform: "translate(0,36)" }, face);
     const lip = p.lips, dark = "#3b1418";
     const shapes = {};
@@ -406,7 +408,7 @@
     if (speaking && cur.mouth.length) {
       let s = "X";
       for (const [mt, ms] of cur.mouth) { if (mt > t) break; s = ms; }
-      shapeName = s;
+      shapeName = FROM_BLAIR[s] || "C";
     }
     for (const [name, gg] of Object.entries(P.shapes)) gg.setAttribute("display", name === shapeName ? "inline" : "none");
   }
