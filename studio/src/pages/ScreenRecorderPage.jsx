@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../api.js";
 import { Alert, Field, PageHead, PanelHead, Spinner } from "../ui.jsx";
+import GuideAgent from "../GuideAgent.jsx";
 
 export default function ScreenRecorderPage() {
   const [devices, setDevices] = useState(null);
@@ -101,12 +102,17 @@ export default function ScreenRecorderPage() {
   return (
     <>
       <PageHead title="Screen Recorder" subtitle="Capture this computer's screen and microphone to a local video file." />
+      <GuideAgent page="recorder" context={{
+        loading, supported: devices?.supported, error, ready, recording,
+      }} />
       {error && <Alert intent="error" title="Recorder request failed">{error}</Alert>}
       {devices?.supported === false && (
-        <Alert intent="warn" title="Screen capture is unavailable on this server">
-          {devices.message || "The current screen_recorder.py backend requires macOS and FFmpeg avfoundation."}
-          <span> The scripted browser recorder remains available for app demos.</span>
-        </Alert>
+        <div>
+          <Alert intent="warn" title="Screen capture is unavailable on this server">
+            {devices.message || "The current screen_recorder.py backend requires macOS and FFmpeg avfoundation."}
+            <span> The scripted browser recorder remains available for app demos.</span>
+          </Alert>
+        </div>
       )}
       {loading ? <Spinner label="Checking capture devices…" /> : devices?.supported !== false && (
         <div className="grid-2" style={{ gridTemplateColumns: "minmax(0, 1fr) minmax(260px, 340px)", alignItems: "start" }}>

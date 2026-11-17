@@ -28,7 +28,7 @@ LIVE_PARAMS = {
     "click": {"timeout"},
     "fill": {"value", "instant", "timeout"},
     "hover": {"timeout"},
-    "wait_for": {"timeout", "state"},
+    "wait_for": {"timeout", "state", "url", "soft"},
     "scroll": {"by", "duration"},
     "scroll_to": {"duration", "until_word", "align"},
     "press": {"key"},
@@ -60,7 +60,7 @@ DEFAULT_PACING = {
     "highlight_ms": 300,
     "typing_ms": 45,
     "action_timeout": 20.0,
-    "narration_scroll": 1.0,  # 1 = keep the page moving while narration outlasts the actions, 0 = hold still
+    "narration_scroll": 0.0,  # Scroll only when the script includes an explicit scroll action.
 }
 DEFAULT_STYLE = {
     "intro": True,
@@ -244,13 +244,27 @@ def _parse_action(raw, languages: list[str], where: str, source_mode: bool) -> A
     if not (isinstance(z, bool) or (isinstance(z, (list, tuple)) and len(z) == 4 and z[2] > 0 and z[3] > 0)):
         raise _err(where, "zoom must be true, false, or a region [x, y, width, height] to frame instead")
 
+    url_wait = kind == "wait_for" and "url" in spec
+    if url_wait and target_keys:
+        raise _err(where, "wait_for url cannot be combined with a target")
+    if url_wait and (not isinstance(spec["url"], str) or not spec["url"].strip()):
+        raise _err(where, "wait_for url must be a non-empty URL or path")
+    if url_wait and "state" in spec:
+        raise _err(where, "wait_for url does not take 'state'")
+    if "soft" in spec and not isinstance(spec["soft"], bool):
+        raise _err(where, "wait_for soft must be true or false")
+    if spec.get("soft") and (url_wait or spec.get("state", "visible") == "hidden"):
+        raise _err(where, "wait_for soft is only available for visible text targets")
+
     target = None
     if target_keys:
         if kind in NO_TARGET:
             raise _err(where, f"{kind} does not take a target")
         target = _parse_target(target_keys, where)
-    elif kind in NEEDS_TARGET and not source_mode:
+    elif kind in NEEDS_TARGET and not source_mode and not url_wait:
         raise _err(where, f"{kind} needs a target, e.g. {{testid: ...}} or {{role: button, name: ...}}")
+    if spec.get("soft") and (target is None or target.text is None):
+        raise _err(where, "wait_for soft needs a text target")
 
     at = t_end = box = None
     if source_mode:

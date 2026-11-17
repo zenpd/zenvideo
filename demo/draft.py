@@ -62,7 +62,7 @@ action: exactly one of
   {"hover":     {TARGET, "nth"?: "last", "at_word"?: word}}
   {"fill":      {TARGET, "value": text to type}}
   {"press":     "Enter"}
-  {"wait_for":  {TARGET, "nth"?: "last", "timeout"?: s}}
+  {"wait_for":  {TARGET, "nth"?: "last", "timeout"?: s, "soft"?: true} | {"url": path_or_glob, "timeout"?: s}}
   {"scroll":    {"by": pixels (negative = up), "at_word"?: word}}
   {"scroll_to": {TARGET, "exact"?: true, "align": "top"|"center", "at_word": word, "until_word": later word}}
   {"select":    {TARGET of the dropdown, "option": visible option label, "at_word"?: word}}
@@ -72,9 +72,16 @@ TARGET is exactly one of: {"role": "link"|"button"|"textbox"|..., "name": access
 For role targets, use "name" for the accessible name (for example {"role": "link", "name": "Dashboard"}), not "text".
 Use wait_for only for a result or control that appears after the preceding action; do not wait for a static page heading
 or label that was already visible before that action. If the click itself completes the change, omit the redundant wait.
+Text waits are strict by default and fail if the target does not appear before timeout. Use "soft": true only for
+paraphrased AI output whose exact wording varies; never use it for navigation, status, or completion waits. To keep
+narration from playing over a page transition, put the click and its wait_for in a silent, action-only segment before
+the next spoken segment.
+For route changes, wait for the path directly, e.g. {"wait_for": {"url": "/logs"}}.
 Use "label" only when app_scan shows a real associated label or aria-label. For unlabeled inputs or selects that have
 a "name" attribute in app_scan, target them with CSS such as {"css": "input[name=\\"amount\\"]"} or
 {"css": "select[name=\\"currency\\"]"}; do not use the name attribute as a label.
+Never invent CSS selectors or name attributes: they must appear in app_scan. For a native select, confirm the requested
+option appears in that select's scanned options.
 For ordinary search/filter fields, use the exact placeholder from app_scan. Chat placeholders can change as the
 conversation state changes, so target chat inputs with {"role": "textbox", "nth": "last"} instead.
 
@@ -181,7 +188,47 @@ def _scan_page(page, log=print) -> dict:
     raise AssertionError("unreachable")
 
 
-def scan_app(url: str, log=print) -> dict:
+def storage_state_for_url(url: str, log=print) -> Path | None:
+    parsed = urlparse(url)
+    if not parsed.hostname:
+        return None
+    origin = f"{parsed.scheme}://{parsed.netloc}"
+    auth_dir = Path(__file__).resolve().parent.parent / "auth"
+    if not auth_dir.is_dir():
+        return None
+
+    matches: list[tuple[int, Path]] = []
+    for path in sorted(auth_dir.glob("*.json")):
+        try:
+            state = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as e:
+            log(f"  ignoring unreadable saved sign-in state {path.name}: {e}")
+            continue
+        score = 0
+        if any(item.get("origin") == origin for item in state.get("origins", []) if isinstance(item, dict)):
+            score = 10000
+        for cookie in state.get("cookies", []):
+            if not isinstance(cookie, dict):
+                continue
+            domain = str(cookie.get("domain") or "").lstrip(".")
+            if domain and (parsed.hostname == domain or parsed.hostname.endswith(f".{domain}")):
+                score = max(score, len(domain))
+        if score:
+            matches.append((score, path))
+
+    if not matches:
+        return None
+    best_score = max(score for score, _ in matches)
+    best_matches = [path for score, path in matches if score == best_score]
+    if len(best_matches) != 1:
+        raise DraftError(
+            f"Multiple saved sign-in states match {parsed.hostname}: "
+            + ", ".join(path.name for path in best_matches)
+        )
+    return best_matches[0]
+
+
+def scan_app(url: str, log=print, storage_state: Path | None = None) -> dict:
     parsed = urlparse(url)
     if parsed.scheme not in ("http", "https"):
         raise DraftError("the app URL must start with http:// or https://")
@@ -189,7 +236,11 @@ def scan_app(url: str, log=print) -> dict:
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
         try:
-            page = browser.new_page(viewport={"width": 1280, "height": 720})
+            context_options = {"viewport": {"width": 1280, "height": 720}}
+            if storage_state:
+                context_options["storage_state"] = str(storage_state)
+            context = browser.new_context(**context_options)
+            page = context.new_page()
             page.goto(url, wait_until="networkidle", timeout=60000)
             page.wait_for_function(
                 "() => document.body && document.body.innerText.trim().length > 0", timeout=15000
@@ -225,6 +276,8 @@ def scan_app(url: str, log=print) -> dict:
                 except Exception as e:  # a page that fails to load shouldn't stop the scan
                     log(f"  could not scan {tp.path}: {str(e).splitlines()[0]}")
         finally:
+            if "context" in locals():
+                context.close()
             browser.close()
     out["nav"] = [p.get("nav_label") for p in out["pages"] if p.get("nav_label")]
     return out
@@ -383,10 +436,49 @@ def sanitize(doc: dict, transcript: str = "", scan: dict | None = None) -> list[
         seg["actions"] = actions
         for k, action in enumerate(actions):
             for body in [v for v in action.values() if isinstance(v, dict)]:
+                if "role" in body and "label" in body:
+                    body.pop("role")
+                    fixes.append(f"segment {i}: removed redundant role from label-based target")
                 role = body.get("role")
                 if isinstance(role, str) and role.lower() in ROLE_FIXES:
                     body["role"] = ROLE_FIXES[role.lower()]
                     fixes.append(f"segment {i}: role {role!r} is not an accessible role - using 'textbox'")
+            dropdown = action.get("select")
+            if isinstance(dropdown, dict) and scan and isinstance(dropdown.get("css"), str):
+                selector_name = re.fullmatch(
+                    r"""\s*select\s*\[\s*name\s*=\s*(['"])(.*?)\1\s*\]\s*""", dropdown["css"]
+                )
+                if selector_name:
+                    name = selector_name.group(2)
+                    scanned_names = {
+                        item.get("name")
+                        for page in scan.get("pages", []) if isinstance(page, dict)
+                        for item in page.get("selects", []) if isinstance(item, dict)
+                    }
+                    if name not in scanned_names:
+                        wanted = re.sub(r"\W+", " ", str(dropdown.get("option") or "")).strip().casefold()
+                        matches = [
+                            (index, item, option)
+                            for page in scan.get("pages", []) if isinstance(page, dict)
+                            for index, item in enumerate(page.get("selects", []))
+                            if isinstance(item, dict)
+                            for option in item.get("options", [])
+                            if isinstance(option, str)
+                            and re.sub(r"\W+", " ", option).strip().casefold() == wanted
+                        ]
+                        if len(matches) == 1:
+                            index, item, option = matches[0]
+                            for key in (*TARGET_KEYS, "nth"):
+                                dropdown.pop(key, None)
+                            dropdown["role"] = "combobox"
+                            dropdown["option"] = option
+                            if item.get("label"):
+                                dropdown["name"] = item["label"]
+                            else:
+                                dropdown["nth"] = index
+                            fixes.append(
+                                f"segment {i}: replaced unscanned select name {name!r} with its scanned combobox target"
+                            )
             up = action.get("upload")
             if isinstance(up, dict):
                 path = str(up.get("path") or "")
@@ -528,7 +620,10 @@ def draft_script(url: str, transcript: str, options: dict, out_file: Path, log=p
     from openai import AzureOpenAI
 
     log("Scanning the app (read-only)...")
-    scan = scan_app(url, log)
+    storage_state = storage_state_for_url(url, log)
+    if storage_state:
+        log(f"  Using saved sign-in state for {urlparse(url).hostname}")
+    scan = scan_app(url, log, storage_state)
     log(f"  {scan.get('title')!r}: {len(scan['pages'])} page(s), navigation: {', '.join(scan['nav']) or 'none found'}")
 
     ex_transcript, ex_json = _example()
@@ -547,6 +642,8 @@ def draft_script(url: str, transcript: str, options: dict, out_file: Path, log=p
         content = resp.choices[0].message.content or "{}"
         try:
             doc = compose(json.loads(content), url, options)
+            if storage_state:
+                doc["storage_state"] = os.path.relpath(storage_state, out_file.parent)
             for fix in sanitize(doc, transcript, scan):
                 log(f"  auto-fix: {fix}")
             out_file.write_text(yaml.safe_dump(doc, sort_keys=False, allow_unicode=True, width=120), encoding="utf-8")

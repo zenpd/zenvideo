@@ -4,6 +4,7 @@ import Icon from "../icons.jsx";
 import { api, deckFile } from "../api.js";
 import { host, relativeTime } from "../format.js";
 import { navigate, query } from "../router.js";
+import GuideAgent from "../GuideAgent.jsx";
 import { BriefPicker, DEFAULT_BRIEF, DeckBar, DesignGrid, RequestReport, useDeckFinishToast, useDeckTemplates } from "../DeckDesigns.jsx";
 import { Alert, ConfirmDialog, Empty, Field, PageHead, PanelHead, Spinner, Switch, useToast } from "../ui.jsx";
 import DeckReview from "../DeckReview.jsx";
@@ -54,6 +55,7 @@ export default function DecksPage() {
         subtitle="Strong pitch decks - and Word reports - from your documents, your app's link, a narration, call transcript or notes. Decks made from a video show here too."
         actions={<button type="button" className="btn btn-primary btn-lg" onClick={() => navigate("/decks/new")}><Icon name="plus" />New deck</button>}
       />
+      <GuideAgent page="decks" context={{ decks: decks || [], loading: !decks && !error, error }} />
       {error && <p className="error-text">Couldn't load decks: {error}</p>}
       {!decks && !error && <div className="cards">{[0, 1, 2].map((i) => <div key={i} className="skeleton" style={{ height: 260 }} />)}</div>}
       {decks?.length === 0 && (
@@ -173,6 +175,12 @@ export function NewDeckPage() {
         title={source ? "Create a pitch deck" : deckOut ? "New pitch deck" : `New ${outLabel}`}
         subtitle={deckOut ? "Upload documents, give your app's link, or a narration, call transcript or notes - or any mix - and pick a design. The AI plans the deck's story and slides in one call, and can write a Word report from the same material; switching design afterwards is free."
           : "Upload documents, give your app's link, or a narration, call transcript or notes - or any mix. The AI writes the whole document in one call; its tables and charts are copied from your files."} />
+      <GuideAgent page="newdeck" context={{
+        sourceLoading: Boolean(video && !source), busy, deckOutput: deckOut, designError: Boolean(loadError),
+        designLoading: deckOut && !templates && !loadError,
+        url: link, urlValid: urlOk, hasSource: narrationOk, choice,
+        customBriefMissing: brief.audience === "custom" && !brief.instructions?.trim(),
+      }} />
       {video && !source && <div style={{ marginBottom: 16 }}><Spinner label="Loading the video's narration…" /></div>}
       {source && (
         <div style={{ marginBottom: 24 }}>
@@ -284,14 +292,17 @@ export function LinkDeckPage({ id }) {
   const { templates, error: loadError } = useDeckTemplates();
   const [choice, setChoice] = useState(null);
   const [starting, setStarting] = useState(false);
-  const [confirm, setConfirm] = useState(false);
+  const [confirmArchive, setConfirmArchive] = useState(false);
   const [brief, setBrief] = useState(null);
   useEffect(() => { if (!brief && deck?.brief) setBrief(deck.brief); }, [deck, brief]);
   const briefChanged = !!(brief && deck?.brief && JSON.stringify(brief) !== JSON.stringify(deck.brief));
   useEffect(() => { if (!choice && deck?.template) setChoice(deck.template); }, [deck, choice]);
   useDeckFinishToast(deck?.status, deck?.output);
 
-  if (error) return <Alert intent="error" title="Couldn't load this deck">{error}</Alert>;
+  if (error) return <>
+    <GuideAgent page="deck" context={{ error }} />
+    <Alert intent="error" title="Couldn't load this deck">{error}</Alert>
+  </>;
   if (!deck || (!templates && !loadError)) return <div style={{ paddingTop: 80 }}><Spinner label="Loading…" /></div>;
 
   const running = deck.status === "running" || starting;
@@ -308,11 +319,22 @@ export function LinkDeckPage({ id }) {
       setStarting(false);
     }
   };
-  const remove = async () => {
-    setConfirm(false);
+  const archive = async () => {
+    setConfirmArchive(false);
     try {
-      await api.removeDeck(deck.id);
-      toast("Deck deleted");
+      await api.archiveDeck(deck.id);
+      toast("Deck moved to Archive. You can restore it there anytime.", "info", {
+        label: "Undo",
+        onClick: async () => {
+          try {
+            await api.restoreDeck(deck.id);
+            toast("Deck restored");
+            navigate(`/decks/${deck.id}`);
+          } catch (e) {
+            toast(e.message, "error");
+          }
+        },
+      });
       navigate("/decks");
     } catch (e) {
       toast(e.message, "error");
@@ -339,10 +361,13 @@ export function LinkDeckPage({ id }) {
             title="Explore the app again for fresh screens, then write a new story">
             <Icon name="refresh" size={18} />Explore again
           </button>}
-          <button type="button" className="btn btn-danger" disabled={running} onClick={() => setConfirm(true)}><Icon name="trash" size={18} />Delete</button>
+          <button type="button" className="btn" disabled={running} onClick={() => setConfirmArchive(true)}>
+            <Icon name="archive" size={18} />Archive
+          </button>
         </>}
       />
 
+      <GuideAgent page="deck" context={{ deck, running }} />
       <div className="stack">
         {isDoc && <ReportPanel deck={deck} running={running} onChanged={refresh} brief={briefChanged ? brief : null} />}
         {deck.status === "failed" && isDoc && <Alert intent="error" title="The document couldn't be written">{deck.error}</Alert>}
@@ -408,9 +433,9 @@ export function LinkDeckPage({ id }) {
           </>
         )}
       </div>
-      <ConfirmDialog open={confirm} title="Delete this deck?" confirmLabel="Delete"
-        body={`“${deck.title}”, its captured screens and every design generated from it will be permanently removed.`}
-        onConfirm={remove} onClose={() => setConfirm(false)} />
+      <ConfirmDialog open={confirmArchive} title="Move this deck to Archive?" confirmLabel="Move to Archive"
+        body={`“${deck.title}”, its captured screens and generated files will be kept in the Archive for 30 days. You can restore it or permanently delete it there.`}
+        onConfirm={archive} onClose={() => setConfirmArchive(false)} />
     </>
   );
 }

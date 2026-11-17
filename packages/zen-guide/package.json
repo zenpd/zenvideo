@@ -1,0 +1,12 @@
+{
+  "name": "@zenvideo/zen-guide",
+  "version": "0.1.0",
+  "type": "module",
+  "files": [
+    "src",
+    "README.md"
+  ],
+  "exports": {
+    ".": "./src/index.js"
+  }
+}

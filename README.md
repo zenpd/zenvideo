@@ -102,6 +102,11 @@ is "Exact". The reload option also ensures code changes are picked up while Stud
 
 Background music is optional: put `.mp3` files in `music/` and they appear in the New video form.
 
+Zen Guide's reusable, application-independent nudge engine is in `packages/zen-guide`. The Zen Studio adapter maps
+video and pitch-deck form and workflow state into its generic signal contract; other applications can provide their
+own adapter and reuse the same engine. It runs locally, makes no AI calls, and never performs actions. Separately,
+script drafting sends the transcript to the configured Azure OpenAI deployment.
+
 ---
 
 ## Making a video
@@ -116,8 +121,15 @@ Background music is optional: put `.mp3` files in `music/` and they appear in th
    **Start recording**.
 3. Wait for narration → recording → render → sync check. The job page shows live progress and a log.
 4. Download `final.mp4` (plus `final.srt` captions) from the job page, or open it from the Library.
+   The Library's **Videos** and **Decks** views show their full histories with All, Ready, In progress and Failed filters.
 5. Optional: **Create pitch deck** on the finished video's page opens the PPT skill with the video's narration filled
    in. See [Making a pitch deck](#making-a-pitch-deck).
+   - Choose **Archive** on a video's page to remove it from the Library without deleting its files. Use **Undo** or
+     restore it from **Archive** within 30 days; the Archive shows the days remaining. Archived videos are
+     permanently deleted after 30 days, or you can choose **Delete permanently** there.
+5. Optional: **Generate pitch deck** on the finished video's page gives a `.pptx` that pitches the app, styled like
+   the Zen Studio product deck. Azure OpenAI writes the story (problem, solution, features, benefits) from the
+   narration, and every screenshot is a real frame from the recording. Allow about 30 seconds; regenerate any time.
 
 **Record again** re-records a finished video, for example after the app changed. **Retry** restarts a failed one.
 
@@ -177,8 +189,12 @@ Individual stages are `tts`, `record`, `render` and `check`. Output goes to `bui
 Useful script keys (see `demo/examples/p2p.yaml`):
 
 - `capture: background | screen`: the recording mode.
-- `pacing.narration_scroll: 0`: stop the page from scrolling on its own while the narration continues.
+- `pacing.narration_scroll: 0` (default): keep the page still unless the script explicitly scrolls.
 - Actions: `click`, `fill`, `press`, `hover`, `wait_for`, `scroll`, `scroll_to`, `select`, `upload`.
+  - `wait_for` is strict by default. Use `wait_for: {url: /logs}` for route changes, and put the navigation click and
+    its wait in a silent, action-only segment before the next spoken segment.
+  - URL waits use `*` as a wildcard; other URL punctuation, including `?` in query strings, is literal.
+  - `soft: true` is only for text waits where AI wording varies; don't use it for navigation or completion checks.
   - `at_word` makes an action land on a spoken word.
   - `until_word` makes a `scroll_to` last until a later word.
   - `nth: last` targets the newest element, for repeated chat buttons.
@@ -200,6 +216,9 @@ name and the app's link, and/or write a narration - any one is enough, together 
 design and click **Generate deck**. A deck from text or documents takes about 15 seconds; with a link, about 1-2
 minutes (the app is explored once).
 
+- **Archive a deck:** on its page choose **Archive**. It leaves the active Decks library and stays in the Archive for
+  30 days. The Archive's **Videos** and **Decks** tabs show the remaining days and let you restore a deck or delete it
+  permanently; expired decks are deleted automatically.
 - **What to make:** at the top of the form choose **PowerPoint deck** (designs, review and approval, optional Word
   report), **Word document** or **PDF document**. For Word and PDF there are no designs or slides to pick: one AI call
   writes the full document (in the Consulting look, navy and teal), and its page shows it with **Download**, **Read it

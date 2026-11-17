@@ -9,6 +9,8 @@ recording mode 'background'); 'screen' mode runs the app full screen and capture
 import asyncio
 import datetime
 import json
+import logging
+import os
 import re
 import shutil
 import subprocess
@@ -33,6 +35,8 @@ from demo.tts import timing_available, whisper_model_path
 
 ROOT = Path(__file__).resolve().parent.parent
 JOBS_DIR = ROOT / "build" / "studio"
+TRASH_DIR = JOBS_DIR / ".trash"
+ARCHIVE_RETENTION_DAYS = 30
 MUSIC_DIR = ROOT / "music"
 STAGES = ["script", "review", "narration", "recording", "render", "check"]
 FILES = {"final.mp4": "en/final.mp4", "final.srt": "en/final.srt", "poster.jpg": "poster.jpg", "demo.yaml": "demo.yaml"}
@@ -43,7 +47,10 @@ router = APIRouter(prefix="/api/studio")
 _lock = threading.RLock()
 _production = threading.Lock()
 _jobs: dict[str, dict] = {}
+_archived: dict[str, dict] = {}
 _logs: dict[str, list[str]] = {}
+_archive_expiry_timers: dict[str, threading.Timer] = {}
+_logger = logging.getLogger(__name__)
 
 
 def _now() -> str:
@@ -52,6 +59,57 @@ def _now() -> str:
 
 def _dir(job_id: str) -> Path:
     return JOBS_DIR / job_id
+
+
+def _archive_timestamp(job: dict) -> datetime.datetime:
+    archived_at = datetime.datetime.fromisoformat(job["archived_at"])
+    return archived_at.astimezone() if archived_at.tzinfo is None else archived_at
+
+
+def _archive_seconds_left(job: dict) -> float:
+    expires_at = _archive_timestamp(job) + datetime.timedelta(days=ARCHIVE_RETENTION_DAYS)
+    return (expires_at - datetime.datetime.now().astimezone()).total_seconds()
+
+
+def _archive_days_left(job: dict) -> int:
+    seconds_left = _archive_seconds_left(job)
+    if seconds_left <= 0:
+        return 0
+    return max(1, int((seconds_left + 86399) // 86400))
+
+
+def _schedule_archive_expiry(job_id: str, delay: float) -> None:
+    timer = threading.Timer(max(0, delay), lambda: _expire_archived_job(job_id, timer))
+    timer.daemon = True
+    _archive_expiry_timers[job_id] = timer
+    timer.start()
+
+
+def _expire_archived_job(job_id: str, timer: threading.Timer) -> None:
+    with _lock:
+        if _archive_expiry_timers.get(job_id) is not timer:
+            return
+        job = _archived.get(job_id)
+        if job is None:
+            _archive_expiry_timers.pop(job_id, None)
+            return
+        seconds_left = _archive_seconds_left(job)
+        if seconds_left > 0:
+            _schedule_archive_expiry(job_id, seconds_left)
+            return
+        archive_path = TRASH_DIR / job_id
+        if not archive_path.exists():
+            _archived.pop(job_id, None)
+            _archive_expiry_timers.pop(job_id, None)
+            return
+        try:
+            shutil.rmtree(archive_path)
+        except OSError:
+            _logger.exception("Could not permanently remove expired archived job %s", job_id)
+            _schedule_archive_expiry(job_id, 3600)
+            return
+        _archived.pop(job_id, None)
+        _archive_expiry_timers.pop(job_id, None)
 
 
 def _save(job: dict) -> None:
@@ -88,6 +146,30 @@ def _log(job_id: str, msg: str) -> None:
 
 def _load_jobs() -> None:
     JOBS_DIR.mkdir(parents=True, exist_ok=True)
+    if TRASH_DIR.exists():
+        for archived_path in TRASH_DIR.iterdir():
+            if not archived_path.is_dir() or not (archived_path / "job.json").is_file():
+                continue
+            job = json.loads((archived_path / "job.json").read_text(encoding="utf-8"))
+            try:
+                archived_at = _archive_timestamp(job)
+            except (KeyError, TypeError, ValueError):
+                archived_at = datetime.datetime.fromtimestamp(archived_path.stat().st_mtime).astimezone()
+            normalized_archived_at = archived_at.isoformat(timespec="seconds")
+            if job.get("archived_at") != normalized_archived_at:
+                job["archived_at"] = normalized_archived_at
+                (archived_path / "job.json").write_text(json.dumps(job, indent=2), encoding="utf-8")
+            seconds_left = _archive_seconds_left(job)
+            if seconds_left <= 0:
+                try:
+                    shutil.rmtree(archived_path)
+                except OSError:
+                    _logger.exception("Could not permanently remove expired archived job %s", job["id"])
+                    _archived[job["id"]] = job
+                    _schedule_archive_expiry(job["id"], 3600)
+                continue
+            _archived[job["id"]] = job
+            _schedule_archive_expiry(job["id"], seconds_left)
     for f in JOBS_DIR.glob("*/job.json"):
         job = json.loads(f.read_text(encoding="utf-8"))
         if job["status"] in ("drafting", "queued", "producing"):
@@ -136,7 +218,7 @@ def _summary(job_id: str) -> dict:
         words += len(text.split())
         segs.append({
             "index": s.index, "id": s.id, "say": text, "silent": s.silent,
-            "actions": [{"kind": a.kind, "label": a.describe(), "at_word": next(iter(a.at_word.values()), None),
+            "actions": [{"kind": a.kind, "label": a.describe(), "where": a.where, "at_word": next(iter(a.at_word.values()), None),
                          "until_word": next(iter(a.until_word.values()), None)} for a in s.actions],
         })
     return {"segments": segs, "actions": sum(len(s["actions"]) for s in segs), "estimated_seconds": round(words / 150 * 60)}
@@ -293,6 +375,15 @@ def list_jobs():
         return sorted(_jobs.values(), key=lambda j: j["created"], reverse=True)
 
 
+@router.get("/archive")
+def list_archived_jobs():
+    with _lock:
+        return [
+            {**job, "retention_days_left": _archive_days_left(job)}
+            for job in sorted(_archived.values(), key=lambda j: j.get("archived_at", j["created"]), reverse=True)
+        ]
+
+
 @router.post("/jobs")
 def create_job(body: NewJob):
     url = body.url.strip()
@@ -425,14 +516,78 @@ def job_narration(job_id: str):
 
 @router.delete("/jobs/{job_id}")
 def delete_job(job_id: str):
-    job = _get(job_id)
-    if job["status"] in ("drafting", "queued", "producing"):
-        raise HTTPException(409, "This job is still running")
     with _lock:
+        job = _get(job_id)
+        if job["status"] in ("drafting", "queued", "producing"):
+            raise HTTPException(409, "This job is still running")
+        TRASH_DIR.mkdir(parents=True, exist_ok=True)
+        archive_path = TRASH_DIR / job_id
+        if archive_path.exists():
+            raise HTTPException(409, "This video is already in the archive")
+        previous_archived_at = job.get("archived_at")
+        job["archived_at"] = datetime.datetime.now().astimezone().isoformat(timespec="seconds")
+        _save(job)
+        try:
+            os.replace(_dir(job_id), archive_path)
+        except OSError as e:
+            if previous_archived_at is None:
+                job.pop("archived_at", None)
+            else:
+                job["archived_at"] = previous_archived_at
+            _save(job)
+            _logger.exception("Could not archive job %s", job_id)
+            raise HTTPException(500, "Could not move this video to the archive") from e
         _jobs.pop(job_id, None)
         _logs.pop(job_id, None)
-    shutil.rmtree(_dir(job_id), ignore_errors=True)
-    return {"deleted": job_id}
+        _archived[job_id] = job
+        _schedule_archive_expiry(job_id, _archive_seconds_left(job))
+    return {"archived": job_id}
+
+
+@router.post("/jobs/{job_id}/restore")
+def restore_deleted_job(job_id: str):
+    with _lock:
+        trash_path = TRASH_DIR / job_id
+        if job_id not in _archived or not trash_path.is_dir():
+            raise HTTPException(404, "No archived video with this ID")
+        job_path = _dir(job_id)
+        if job_path.exists():
+            raise HTTPException(409, "A video with this ID already exists")
+        os.replace(trash_path, job_path)
+        try:
+            job = json.loads((job_path / "job.json").read_text(encoding="utf-8"))
+            job.pop("archived_at", None)
+            (job_path / "job.json").write_text(json.dumps(job, indent=2), encoding="utf-8")
+        except (OSError, ValueError) as e:
+            os.replace(job_path, trash_path)
+            _logger.exception("Could not restore archived job %s", job_id)
+            raise HTTPException(500, "Could not restore this video") from e
+        timer = _archive_expiry_timers.pop(job_id, None)
+        if timer:
+            timer.cancel()
+        _jobs[job_id] = job
+        _archived.pop(job_id, None)
+        log_file = job_path / "job.log"
+        _logs[job_id] = log_file.read_text(encoding="utf-8").splitlines() if log_file.exists() else []
+    return get_job(job_id)
+
+
+@router.delete("/archive/{job_id}")
+def permanently_delete_archived_job(job_id: str):
+    with _lock:
+        archive_path = TRASH_DIR / job_id
+        if job_id not in _archived or not archive_path.is_dir():
+            raise HTTPException(404, "No archived video with this ID")
+        try:
+            shutil.rmtree(archive_path)
+        except OSError as e:
+            _logger.exception("Could not permanently delete archived job %s", job_id)
+            raise HTTPException(500, "Could not permanently delete this video") from e
+        _archived.pop(job_id, None)
+        timer = _archive_expiry_timers.pop(job_id, None)
+        if timer:
+            timer.cancel()
+    return {"permanently_deleted": job_id}
 
 
 @router.get("/jobs/{job_id}/files/{name}")

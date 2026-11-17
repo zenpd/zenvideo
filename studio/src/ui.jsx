@@ -1,4 +1,5 @@
-import { createContext, useCallback, useContext, useEffect, useId, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import Icon from "./icons.jsx";
 import { STAGES, STATUS } from "./format.js";
 
@@ -6,12 +7,166 @@ import { STAGES, STATUS } from "./format.js";
 const ToastCtx = createContext(() => {});
 export const useToast = () => useContext(ToastCtx);
 
+const GUIDE_TYPES = {
+  attention: "Quick tip",
+  instruction: "Guide",
+  confidence: "You're on track",
+  decision: "Your choice",
+  correction: "Check",
+  recovery: "Recovery",
+  status: "Status",
+  completion: "Next step",
+  default: "Suggestion",
+};
+
+let activeGuideHide = null;
+
+export function GuideHint({ children, message, type = "instruction", inline = false, label, spotlight = false, emphasize = true }) {
+  const anchorRef = useRef(null);
+  const tooltipRef = useRef(null);
+  const describedRef = useRef(null);
+  const hoveredRef = useRef(false);
+  const id = `zen-guide-${useId().replace(/:/g, "")}`;
+  const [visible, setVisible] = useState(false);
+  const [position, setPosition] = useState({ left: 8, top: 8 });
+  const [spotlightRect, setSpotlightRect] = useState(null);
+
+  const clearDescription = useCallback(() => {
+    const previous = describedRef.current;
+    if (!previous) return;
+    if (previous.value) previous.element.setAttribute("aria-describedby", previous.value);
+    else previous.element.removeAttribute("aria-describedby");
+    describedRef.current = null;
+  }, []);
+
+  const hide = useCallback(() => {
+    hoveredRef.current = false;
+    setVisible(false);
+    setSpotlightRect(null);
+    clearDescription();
+    if (activeGuideHide === hide) activeGuideHide = null;
+  }, [clearDescription]);
+
+  const show = useCallback(() => {
+    if (!message) return;
+    if (activeGuideHide && activeGuideHide !== hide) activeGuideHide();
+    setVisible(true);
+    activeGuideHide = hide;
+  }, [hide, message]);
+
+  useLayoutEffect(() => {
+    if (!visible || !anchorRef.current || !tooltipRef.current) return;
+    const anchor = anchorRef.current.getBoundingClientRect();
+    const tooltip = tooltipRef.current.getBoundingClientRect();
+    const left = Math.max(8, Math.min(
+      anchor.left + (anchor.width - tooltip.width) / 2,
+      window.innerWidth - tooltip.width - 8,
+    ));
+    const below = anchor.bottom + tooltip.height <= window.innerHeight;
+    const top = below ? anchor.bottom : Math.max(8, anchor.top - tooltip.height);
+    setPosition((current) => current.left === left && current.top === top ? current : { left, top });
+    if (spotlight) {
+      const rect = {
+        left: Math.max(8, anchor.left - 5),
+        top: Math.max(8, anchor.top - 5),
+        width: Math.min(anchor.width + 10, window.innerWidth - Math.max(8, anchor.left - 5) - 8),
+        height: anchor.height + 10,
+      };
+      setSpotlightRect((current) => current && current.left === rect.left && current.top === rect.top
+        && current.width === rect.width && current.height === rect.height ? current : rect);
+    }
+  }, [spotlight, visible]);
+
+  useEffect(() => {
+    if (!visible) return undefined;
+    const closeOnMove = () => {
+      hide();
+      clearDescription();
+    };
+    window.addEventListener("scroll", closeOnMove, true);
+    window.addEventListener("resize", closeOnMove);
+    return () => {
+      window.removeEventListener("scroll", closeOnMove, true);
+      window.removeEventListener("resize", closeOnMove);
+    };
+  }, [clearDescription, hide, visible]);
+
+  useEffect(() => () => {
+    if (activeGuideHide === hide) activeGuideHide = null;
+    clearDescription();
+  }, [clearDescription, hide]);
+
+  const onFocus = (event) => {
+    if (describedRef.current?.element !== event.target) {
+      clearDescription();
+      const previous = event.target.getAttribute("aria-describedby");
+      event.target.setAttribute("aria-describedby", previous ? `${previous} ${id}` : id);
+      describedRef.current = { element: event.target, value: previous };
+    }
+    show();
+  };
+
+  const onBlur = (event) => {
+    if (!anchorRef.current?.contains(event.relatedTarget)) {
+      clearDescription();
+      if (!hoveredRef.current) hide();
+    }
+  };
+
+  const onPointerLeave = (event) => {
+    const nextTarget = event.relatedTarget;
+    if (nextTarget instanceof Node && (anchorRef.current?.contains(nextTarget) || tooltipRef.current?.contains(nextTarget))) return;
+    hide();
+  };
+
+  const anchorClass = `guide-hint-anchor${inline ? " is-inline" : ""}${visible ? " is-active" : ""}${visible && emphasize ? " is-emphasized" : ""}`;
+  const Anchor = inline ? "span" : "div";
+  return (
+    <>
+      <Anchor ref={anchorRef} className={anchorClass}
+        onPointerEnter={() => { hoveredRef.current = true; show(); }}
+        onPointerLeave={onPointerLeave}
+        onFocusCapture={onFocus} onBlurCapture={onBlur}>
+        {children}
+      </Anchor>
+      {visible && message && createPortal(
+        <>
+          {spotlight && spotlightRect && (
+            <div className="guide-spotlight" style={spotlightRect} aria-hidden="true" />
+          )}
+          <div ref={tooltipRef} id={id} role="tooltip" className={`guide-tooltip guide-${GUIDE_TYPES[type] ? type : "instruction"}`}
+            style={{ left: position.left, top: position.top }}
+            onPointerEnter={() => { hoveredRef.current = true; }}
+            onPointerLeave={onPointerLeave}>
+            <span className="guide-tooltip-label">{label || GUIDE_TYPES[type] || GUIDE_TYPES.instruction}</span>
+            <div className="guide-tooltip-message">{message}</div>
+          </div>
+        </>,
+        document.body,
+      )}
+    </>
+  );
+}
+
+export function GuideNote({ children, type = "instruction", label }) {
+  const tone = ["confidence", "correction", "recovery", "status", "completion"].includes(type) ? type : "instruction";
+  const noteLabel = label || GUIDE_TYPES[tone] || GUIDE_TYPES.instruction;
+  return (
+    <GuideHint inline type={tone} label={noteLabel} message={children}>
+      <span className={`guide-note-trigger guide-note-${tone}`} tabIndex={0} aria-label={`Show ${noteLabel}`}>
+        <Icon name="info" size={14} />
+        {noteLabel}
+      </span>
+    </GuideHint>
+  );
+}
+
 export function ToastProvider({ children }) {
   const [toasts, setToasts] = useState([]);
-  const push = useCallback((message, intent = "success") => {
+  const push = useCallback((message, intent = "success", action = null) => {
     const id = Math.random().toString(36).slice(2);
-    setToasts((t) => [...t, { id, message, intent }]);
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 4200);
+    setToasts((t) => [...t, { id, message, intent, action }]);
+    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), action?.onClick ? 8000 : 4200);
   }, []);
   const icon = { success: "check", error: "x", info: "info" };
   const bg = { success: "var(--green)", error: "var(--red)", info: "var(--blue)" };
@@ -23,6 +178,12 @@ export function ToastProvider({ children }) {
           <div key={t.id} className="toast">
             <span className="t-icon" style={{ background: bg[t.intent] }}><Icon name={icon[t.intent]} size={15} strokeWidth={2.6} /></span>
             <span>{t.message}</span>
+            {t.action?.onClick ? (
+              <button type="button" className="toast-action toast-undo" onClick={() => {
+                setToasts((current) => current.filter((item) => item.id !== t.id));
+                t.action.onClick();
+              }}>{t.action.label}</button>
+            ) : t.action && <a className="toast-action" href={`#${t.action.to}`}>{t.action.label}</a>}
           </div>
         ))}
       </div>
@@ -270,7 +431,7 @@ export function useEscape(active, onEscape) {
   }, [active, onEscape]);
 }
 
-export function ConfirmDialog({ open, title, body, confirmLabel, onConfirm, onClose }) {
+export function ConfirmDialog({ open, title, body, confirmLabel, confirmClass = "btn btn-primary", onConfirm, onClose }) {
   const ref = useRef(null);
   useEscape(open, onClose);
   useEffect(() => {
@@ -284,7 +445,7 @@ export function ConfirmDialog({ open, title, body, confirmLabel, onConfirm, onCl
         <p id="dlg-body" className="muted" style={{ marginBottom: 24 }}>{body}</p>
         <div className="row" style={{ justifyContent: "flex-end" }}>
           <button type="button" className="btn" onClick={onClose}>Cancel</button>
-          <button type="button" className="btn btn-primary" onClick={onConfirm}>{confirmLabel}</button>
+          <button type="button" className={confirmClass} onClick={onConfirm}>{confirmLabel}</button>
         </div>
       </div>
     </div>
@@ -320,16 +481,25 @@ export function StageTracker({ job }) {
 
 export function LogViewer({ lines }) {
   const ref = useRef(null);
+  const errors = lines.filter((line) => /ERROR|FAIL\b/.test(line)).length;
+  const warnings = lines.filter((line) => /WARNING|WARN\b/.test(line)).length;
   useEffect(() => {
     if (ref.current) ref.current.scrollTop = ref.current.scrollHeight;
   }, [lines.length]);
   return (
-    <div ref={ref} className="log" role="log" aria-live="polite" tabIndex={0} aria-label="Activity log">
-      {lines.length === 0 && "No activity yet."}
-      {lines.map((l, i) => (
-        <div key={i} className={/ERROR|FAIL\b/.test(l) ? "err" : /WARNING|WARN\b/.test(l) ? "warn" : undefined}>{l}</div>
-      ))}
-    </div>
+    <>
+      <div className="log-summary" aria-label={`${lines.length} log entries, ${warnings} warnings, ${errors} errors`}>
+        <span className="badge b-gray plain">{lines.length} entries</span>
+        {warnings > 0 && <span className="badge b-yellow plain">{warnings} warnings</span>}
+        {errors > 0 && <span className="badge b-red plain">{errors} errors</span>}
+      </div>
+      <div ref={ref} className="log" role="log" aria-live="polite" tabIndex={0} aria-label="Activity log">
+        {lines.length === 0 && "No activity yet."}
+        {lines.map((l, i) => (
+          <div key={i} className={/ERROR|FAIL\b/.test(l) ? "err" : /WARNING|WARN\b/.test(l) ? "warn" : undefined}>{l}</div>
+        ))}
+      </div>
+    </>
   );
 }
 

@@ -18,6 +18,10 @@ export const STATUS = {
 
 export const ACTIVE = new Set(["drafting", "queued", "producing"]);
 
+export function hasEstimatedWordTiming(job) {
+  return Boolean(job?.check?.results?.some((result) => result.check === "word timings" && !result.ok));
+}
+
 export function relativeTime(iso) {
   if (!iso) return "";
   const seconds = (Date.now() - new Date(iso).getTime()) / 1000;
@@ -48,8 +52,9 @@ export function transcriptStats(text) {
   const words = text.trim() ? text.trim().split(/\s+/).length : 0;
   const lines = text.split(/\n|(?<=[.,])\s+(?=click|scroll|enter|send)/i);
   const directions = lines.filter((l) => DIRECTION.test(l)).length;
-  const segments = text.includes("---") ? text.split(/^\s*---\s*$/m).filter((s) => s.trim()).length : 0;
-  return { words, directions, segments, minutes: words / 150 };
+  const sections = text.trim() ? text.split(/^\s*---\s*$/m).filter((s) => s.trim()) : [];
+  const segmentsWithoutActions = sections.filter((section) => !section.split(/\r?\n/).some((line) => DIRECTION.test(line))).length;
+  return { words, directions, segments: sections.length, segmentsWithoutActions, minutes: words / 150 };
 }
 const dayKey = (d) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
 
@@ -99,7 +104,11 @@ export function notifications(jobs) {
       id: j.id,
       at: j.updated || j.created,
       title: j.title,
-      text: { review: "Script drafted — waiting for your review", done: "Video is ready to watch", failed: j.error || "Something went wrong" }[j.status],
+      text: {
+        review: "Script drafted — review the steps before recording",
+        done: "Video ready — open to watch or download",
+        failed: "Production needs attention — open to inspect the error and retry",
+      }[j.status],
       status: j.status,
     }))
     .sort((a, b) => (a.at < b.at ? 1 : -1));

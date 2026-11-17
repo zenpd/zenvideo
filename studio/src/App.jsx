@@ -9,8 +9,9 @@ import CommandPalette from "./CommandPalette.jsx";
 import DashboardPage from "./pages/DashboardPage.jsx";
 import NewVideoPage from "./pages/NewVideoPage.jsx";
 import JobPage from "./pages/JobPage.jsx";
-import DecksPage, { LinkDeckPage, NewDeckPage } from "./pages/DecksPage.jsx";
+import { LinkDeckPage, NewDeckPage } from "./pages/DecksPage.jsx";
 import LibraryPage from "./pages/LibraryPage.jsx";
+import ArchivePage from "./pages/ArchivePage.jsx";
 import SettingsPage from "./pages/SettingsPage.jsx";
 import ScreenRecorderPage from "./pages/ScreenRecorderPage.jsx";
 
@@ -63,6 +64,7 @@ function Shell() {
   const notifRef = useRef(null);
   const profileRef = useRef(null);
   const sidebarRef = useRef(null);
+  const previousJobStatuses = useRef(null);
 
   useEffect(() => {
     api.options().then(setOptions).catch(() => setOptions({ error: true }));
@@ -123,6 +125,31 @@ function Shell() {
   const recent = (jobs || []).slice(0, 5);
   const online = options && !options.error;
 
+  useEffect(() => {
+    if (!jobs) return;
+    const previous = previousJobStatuses.current;
+    if (previous) {
+      jobs.forEach((job) => {
+        const oldStatus = previous.get(job.id);
+        if (oldStatus === job.status || !["done", "failed"].includes(job.status)) return;
+        const ready = job.status === "done";
+        const action = { label: ready ? "Watch" : "Review", to: `/videos/${job.id}` };
+        toast(`${job.title} ${ready ? "is ready" : "needs attention"}`, ready ? "success" : "error", action);
+        if (typeof Notification !== "undefined" && Notification.permission === "granted") {
+          const notice = new Notification(ready ? "Video ready" : "Video needs attention", {
+            body: job.title,
+          });
+          notice.onclick = () => {
+            window.focus();
+            navigate(`/videos/${job.id}`);
+            notice.close();
+          };
+        }
+      });
+    }
+    previousJobStatuses.current = new Map(jobs.map((job) => [job.id, job.status]));
+  }, [jobs, toast]);
+
   const toggleTheme = () => {
     setTheme((t) => (t === "dark" ? "light" : "dark"));
     toast(theme === "dark" ? "Light theme on" : "Dark theme on", "info");
@@ -139,20 +166,27 @@ function Shell() {
     }
   };
 
-  const current = (page) => (route.page === page || (page === "library" && ["job", "deck"].includes(route.page))
-    || (page === "decks" && ["newdeck", "linkdeck"].includes(route.page)) ? "page" : undefined);
+  const current = (page) => (
+    (page === "library" ? route.page === "library" && route.path !== "/decks" : route.page === page)
+    || (page === "library" && (["job", "deck"].includes(route.page)
+      || (route.page === "library" && route.path !== "/decks")))
+    || (page === "decks" && ((route.page === "library" && route.path === "/decks")
+      || ["newdeck", "linkdeck"].includes(route.page))) ? "page" : undefined
+  );
 
   let page;
   if (route.page === "new") page = <NewVideoPage options={options} />;
   else if (route.page === "job") page = <JobPage id={route.id} />;
   else if (route.page === "deck") page = <DeckRedirect id={route.id} />;
-  else if (route.page === "decks") page = <DecksPage />;
   else if (route.page === "newdeck") page = <NewDeckPage />;
   else if (route.page === "linkdeck") page = <LinkDeckPage id={route.id} />;
-  else if (route.page === "library") page = <LibraryPage search={search} setSearch={setSearch} />;
+  else if (route.page === "library") page = <LibraryPage search={search} setSearch={setSearch}
+    view={route.path === "/decks" || route.query.view === "decks" ? "decks" : "videos"} />;
+  else if (route.page === "archive") page = <ArchivePage />;
   else if (route.page === "screenRecorder") page = <ScreenRecorderPage />;
   else if (route.page === "settings") page = <SettingsPage options={options} settings={settings} setSettings={setSettings} />;
-  else page = <DashboardPage options={options} jobs={jobs} stats={stats} target={target} />;
+  else page = <DashboardPage options={options} jobs={jobs} stats={stats} target={target}
+    onOpenNotifications={openNotifications} />;
 
   return (
     <>
@@ -247,13 +281,15 @@ function Shell() {
           <a className="nav-item" href="#/" aria-current={current("home")}><Icon name="home" />Home</a>
           <a className="nav-item" href="#/videos" aria-current={current("library")}>
             <Icon name="library" />Library
+            {stats.review > 0 && (
+              <span className="nav-review-dot" aria-label={`${stats.review} video${stats.review === 1 ? "" : "s"} need review`} title={`${stats.review} need review`} />
+            )}
             {stats.active > 0 && <span className="nav-count" aria-label={`${stats.active} in progress`}>{stats.active}</span>}
           </a>
-          <a className="nav-item" href="#/screen-recorder">
-          <Icon name="video" />Screen Recorder
-          </a>
-          <a className="nav-item" href="#/decks">
-          Decks
+          <a className="nav-item" href="#/decks/new" aria-current={current("decks")}><Icon name="presentation" />Decks</a>
+          <a className="nav-item" href="#/archive" aria-current={current("archive")}><Icon name="archive" />Archive</a>
+          <a className="nav-item" href="#/screen-recorder" aria-current={current("screenRecorder")}>
+            <Icon name="video" />Screen Recorder
           </a>
           <a className="nav-item" href="#/settings" aria-current={current("settings")}><Icon name="settings" />Settings</a>
         </nav>

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../api.js";
-import { Field, PageHead, PanelHead, Segmented, Spinner, useToast } from "../ui.jsx";
+import { Field, GuideHint, PageHead, PanelHead, Segmented, Spinner, useToast } from "../ui.jsx";
+import GuideAgent from "../GuideAgent.jsx";
 
 function Status({ ok, yes, no }) {
   return <span className={`badge ${ok ? "b-green" : "b-yellow"}`}>{ok ? yes : no}</span>;
@@ -54,6 +55,7 @@ export default function SettingsPage({ options, settings, setSettings }) {
   return (
     <>
       <PageHead title="Settings" subtitle="How this Zen Studio server is configured." />
+      <GuideAgent page="settings" context={{ azureReady: options.azure_configured }} />
       <div className="features" style={{ alignItems: "start" }}>
         <section className="panel hoverable rise" aria-labelledby="usage-title">
           <PanelHead icon="gauge" tone="violet" title={<span id="usage-title">Monthly usage target</span>} subtitle="Drives the usage meters" />
@@ -93,8 +95,12 @@ export default function SettingsPage({ options, settings, setSettings }) {
 
         <section className="panel hoverable rise" style={{ animationDelay: "150ms" }} aria-labelledby="rec-title">
           <PanelHead icon="server" tone="yellow" title={<span id="rec-title">Recording</span>} subtitle="How your app is captured" />
-          <Segmented label="Recording mode" value={mode} onChange={saveMode} disabled={modeSaving || !settings}
-            options={[{ value: "background", label: "Background", icon: "sparkles" }, { value: "screen", label: "Full screen", icon: "video" }]} />
+          <GuideHint type="decision" message={mode === "background"
+            ? "Background mode records in a hidden browser, so you can keep using this computer."
+            : "Full-screen mode captures this display. Avoid using the mouse and keyboard while recording."}>
+            <Segmented label="Recording mode" value={mode} onChange={saveMode} disabled={modeSaving || !settings}
+              options={[{ value: "background", label: "Background", icon: "sparkles" }, { value: "screen", label: "Full screen", icon: "video" }]} />
+          </GuideHint>
           <p style={{ marginTop: 12 }}>
             {mode === "background"
               ? "The app runs in a hidden browser and is recorded silently, so you can keep using this computer while a video records."

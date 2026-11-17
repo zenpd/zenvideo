@@ -17,6 +17,8 @@ import tempfile
 import time
 import winsound
 from pathlib import Path
+from typing import Any
+from urllib.parse import urljoin
 
 import numpy as np
 from playwright.sync_api import Error as PlaywrightError
@@ -135,6 +137,10 @@ def loose_text(text: str) -> re.Pattern:
         else:
             parts.append(re.escape(lw))
     return re.compile(r"[\W_]*".join(parts) or re.escape(text), re.IGNORECASE)
+
+
+def url_glob(pattern: str) -> re.Pattern[str]:
+    return re.compile("^" + re.escape(pattern).replace(r"\*", ".*") + "$")
 
 
 # A text wait that can't find its words gives up once the page has been this still (after at least SOFT_WAIT_MIN_S).
@@ -268,7 +274,7 @@ class Recorder:
         self.pacing = demo.pacing
         self.dpr = dpr
         self.events: list[dict] = []
-        vw, vh = page.evaluate("() => [innerWidth, innerHeight]")
+        vw, vh = _evaluate_after_navigation(page, "() => [innerWidth, innerHeight]", "recorder setup", log)
         self.mouse = (vw / 2, vh / 2)
         self.segment: Segment | None = None
 
@@ -291,11 +297,11 @@ class Recorder:
         self.events.append(e)
 
     def marker(self) -> tuple[float, float]:
+        _evaluate_after_navigation(self.page, MARKER_ON, "sync marker start", self.log)
         t_on = now()
-        self.page.evaluate(MARKER_ON)
         self.page.wait_for_timeout(MARKER_SECONDS * 1000)
+        _evaluate_after_navigation(self.page, MARKER_OFF, "sync marker end", self.log)
         t_off = now()
-        self.page.evaluate(MARKER_OFF)
         return t_on, t_off
 
     # -- focus ------------------------------------------------------------
@@ -443,14 +449,13 @@ class Recorder:
                 if alt is not None:
                     self.log(f"      {where}: no {t.describe()} - using {alt[1]}")
                     return alt[0]
-            if t.placeholder is not None and n == 0 and now() - t_start > SEND_FALLBACK_S:
+            if self.kind == "fill" and t.placeholder is not None and n == 0 and now() - t_start > SEND_FALLBACK_S:
                 # Placeholders describe the app's state ("Start a conversation first"), so they go stale; the box
-                # meant is the page's main text box (the last visible one, as in a chat).
-                self.log(f"      {where}: no text box with placeholder {t.placeholder!r} (it changes with the app's "
-                         f"state) - using the main text box")
-                t = Target(role="textbox", nth="last")
-                loc = self._base(t)
-                continue
+                # meant is the page's main text box only when it is the sole visible text field.
+                alt = self._text_field_alternative(Target(role="textbox"))
+                if alt is not None:
+                    self.log(f"      {where}: no text box with placeholder {t.placeholder!r} - using {alt[1]}")
+                    return alt[0]
             if fresh and n == 0 and self._settled(t_start) and self._base(t).count():
                 fresh = False
                 self.log(f"      {where}: no new {t.describe()} appeared - using the latest one already on screen")
@@ -733,13 +738,17 @@ class Recorder:
         remaining = narration_end - now()
         if not self.pacing.get("narration_scroll", 1) or remaining < TOUR_MIN_S:
             return
-        vw, vh = self.page.evaluate("() => [innerWidth, innerHeight]")
+        vw, vh = _evaluate_after_navigation(
+            self.page, "() => [innerWidth, innerHeight]", "narration tour viewport", self.log
+        )
         tail = 0.8                        # stop just before the voice ends
         slow, fast = TOUR_PX_PER_S
         self.hold_until(now() + 0.8)      # let the viewer take in the screen (and a freshly opened page load)
         give_up = now() + 3.0             # content that loads after a click may need a moment to appear
         while True:
-            room = self.page.evaluate(SCROLL_ROOM, [vw / 2, vh / 2])
+            room = _evaluate_after_navigation(
+                self.page, SCROLL_ROOM, "narration tour scroll area", self.log, [vw / 2, vh / 2]
+            )
             budget = narration_end - tail - now()
             if budget < TOUR_MIN_S - 1.6:
                 return
@@ -759,7 +768,9 @@ class Recorder:
         """Eased scroll of the scroll container under (x, y), animated inside the page, so it takes exactly
         `duration` however slow the browser is to answer (stepping with wheel events ran up to 2x long headless)."""
         t0 = now()   # no pointer move: the page scrolls itself, so nothing under a parked cursor lights up
-        moved = self.page.evaluate(SMOOTH_SCROLL, [dy, duration * 1000, x, y])
+        moved = _evaluate_after_navigation(
+            self.page, SMOOTH_SCROLL, "narration tour scroll", self.log, [dy, duration * 1000, x, y]
+        )
         self.event("scroll", t0, t_end=now(), dy=moved, x=x, y=y)
 
     def _do_press(self, a: Action, timeout: float, where: str) -> None:
@@ -775,12 +786,17 @@ class Recorder:
 
     def _do_wait_for(self, a: Action, timeout: float, where: str) -> None:
         t = now()
+        if "url" in a.params:
+            expected_url = urljoin(self.page.url, str(a.params["url"]))
+            self.page.wait_for_url(url_glob(expected_url), timeout=timeout * 1000)
+            self.event("wait_for", t, t_end=now(), url=a.params["url"])
+            return
         if a.params.get("state", "visible") == "hidden":
             try:
                 self._base(a.target).first.wait_for(state="hidden", timeout=timeout * 1000)
             except PlaywrightError as e:
                 raise ActionError(f"{where}: {a.target.describe()} still visible after {timeout:.0f}s") from e
-        elif a.target.text is not None and not a.target.exact:
+        elif a.params.get("soft") and a.target.text is not None and not a.target.exact:
             self._wait_text_soft(a.target, timeout, where)
         else:
             self.locate(a.target, timeout, need_enabled=False, where=where)
@@ -835,6 +851,23 @@ def _apply_storage_state(context, path: Path) -> None:
             }})();""")
 
 
+_NO_EVAL_ARG = object()
+
+
+def _evaluate_after_navigation(page: Page, expression: str, description: str, log, arg=_NO_EVAL_ARG) -> Any:
+    navigation_errors = ("Execution context was destroyed", "because of a navigation", "Cannot find context with")
+    for attempt in range(3):
+        try:
+            return page.evaluate(expression) if arg is _NO_EVAL_ARG else page.evaluate(expression, arg)
+        except PlaywrightError as e:
+            if attempt == 2 or not any(message in str(e) for message in navigation_errors):
+                raise
+            log(f"  page navigated during {description} - waiting for it to load (retry {attempt + 1}/2)")
+            page.wait_for_load_state("load", timeout=15000)
+            page.wait_for_timeout(300)
+    raise AssertionError("unreachable")
+
+
 def _flash_runs(raw: Path, marker_px: int | None) -> list[tuple[int, int]]:
     """Frame ranges showing the sync marker (bottom-right square; full screen for older takes)."""
     if marker_px:
@@ -855,7 +888,13 @@ def _flash_runs(raw: Path, marker_px: int | None) -> list[tuple[int, int]]:
             start = None
     if start is not None:
         runs.append((start, len(flash)))
-    return runs
+    merged = []
+    for run in runs:
+        if merged and run[0] - merged[-1][1] <= 2:
+            merged[-1] = (merged[-1][0], run[1])
+        else:
+            merged.append(run)
+    return merged
 
 
 def _fit_clock(flashes: list[tuple[float, float]], runs: list[tuple[int, int]], fps: int) -> dict:
@@ -942,11 +981,16 @@ def run_record(demo: Demo, lang: str, log=print, progress=None) -> None:
                                        "window that is pinned on top or asking for attention, then try again")
             log(f"Opening {demo.url}")
             page.goto(demo.url, wait_until="load", timeout=60000)
-            page.evaluate("() => document.fonts.ready")
+            _evaluate_after_navigation(page, "() => document.fonts.ready", "font readiness check", log)
 
             deadline = now() + 8
             while True:
-                geo = page.evaluate("() => ({w: innerWidth, h: innerHeight, sw: screen.width, sh: screen.height, dpr: devicePixelRatio})")
+                geo = _evaluate_after_navigation(
+                    page,
+                    "() => ({w: innerWidth, h: innerHeight, sw: screen.width, sh: screen.height, dpr: devicePixelRatio})",
+                    "viewport check",
+                    log,
+                )
                 want = viewport if background else (geo["sw"], geo["sh"])
                 if abs(geo["w"] - want[0]) <= 2 and abs(geo["h"] - want[1]) <= 2:
                     break
@@ -967,7 +1011,13 @@ def run_record(demo: Demo, lang: str, log=print, progress=None) -> None:
                 capture.start()
             try:
                 flashes.append(rec.marker())
-                page.evaluate("([x, y]) => window.__vcursor && window.__vcursor.moveTo(x, y, 1)", list(rec.mouse))
+                _evaluate_after_navigation(
+                    page,
+                    "([x, y]) => window.__vcursor && window.__vcursor.moveTo(x, y, 1)",
+                    "initial cursor placement",
+                    log,
+                    list(rec.mouse),
+                )
                 rec.hold_until(now() + p["lead_in"])
 
                 for seg in demo.segments:

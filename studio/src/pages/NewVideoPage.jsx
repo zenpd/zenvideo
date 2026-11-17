@@ -3,7 +3,8 @@ import Icon from "../icons.jsx";
 import { api } from "../api.js";
 import { transcriptStats } from "../format.js";
 import { navigate } from "../router.js";
-import { Alert, Field, PageHead, PanelHead, Switch, useToast } from "../ui.jsx";
+import { Alert, Field, GuideHint, GuideNote, PageHead, PanelHead, Switch, useToast } from "../ui.jsx";
+import GuideAgent from "../GuideAgent.jsx";
 
 const PLACEHOLDER = `This is our procurement assistant…
 
@@ -38,6 +39,15 @@ export default function NewVideoPage({ options }) {
   const urlValid = /^https?:\/\/(localhost|\[[0-9a-f:]+\]|\S+\.\S+)(:\d+)?(\/\S*)?$/i.test(url.trim());
   const azureReady = options?.azure_configured;
   const canSubmit = urlValid && stats.words >= 5 && !submitting && azureReady;
+
+  const addDirection = (page) => {
+    const direction = `Click "${page.replaceAll('"', '\\"')}"`;
+    setTranscript((current) => {
+      if (!current.trim()) return direction;
+      const separator = current.trimEnd().endsWith("---") ? "\n" : "\n\n---\n\n";
+      return `${current.trimEnd()}${separator}${direction}`;
+    });
+  };
 
   const checkApp = async () => {
     setCheck({ state: "loading" });
@@ -78,12 +88,21 @@ export default function NewVideoPage({ options }) {
   };
 
   return (
-    <form onSubmit={submit} noValidate>
+    <form onSubmit={submit} onKeyDown={(event) => {
+      if ((event.ctrlKey || event.metaKey) && event.key === "Enter" && !event.nativeEvent.isComposing) {
+        event.preventDefault();
+        event.currentTarget.requestSubmit();
+      }
+    }} noValidate>
       <PageHead
         title="New video"
         subtitle="Point Zen Studio at your app and paste the narration. You'll review the drafted steps before anything is recorded."
         crumbs={[{ label: "Home", to: "/" }, { label: "New video" }]}
       />
+      <GuideAgent page="new" context={{
+        url, urlValid, checkState: check.state, transcriptWords: stats.words,
+        sectionsWithoutActions: stats.segmentsWithoutActions, azureReady,
+      }} />
 
       {options && !azureReady && (
         <div style={{ marginBottom: 24 }}>
@@ -99,16 +118,21 @@ export default function NewVideoPage({ options }) {
             <PanelHead icon="globe" tone="blue" title={<span id="app-title">App</span>} subtitle="The web app the video will demonstrate" />
             <div className="row" style={{ alignItems: "flex-end" }}>
               <div style={{ flex: 1, minWidth: 0 }}>
-                <Field label="App URL" required htmlFor="app-url"
-                  error={touched && url && !urlValid ? "Enter a full address, e.g. https://your-app.example.com or http://localhost:3000" : null}>
-                  <div className="input-wrap">
-                    <Icon name="link" size={18} />
-                    <input id="app-url" className="input" type="url" inputMode="url" placeholder="https://your-app.example.com"
-                      value={url} aria-invalid={touched && url && !urlValid ? "true" : undefined} required
-                      onBlur={() => setTouched(true)}
-                      onChange={(e) => { setUrl(e.target.value); setCheck({ state: "idle" }); }} />
-                  </div>
-                </Field>
+                <GuideHint type={check.state === "error" || touched && url && !urlValid ? "correction" : "instruction"}
+                  message={check.state === "error"
+                    ? "Zen Studio couldn't reach that address. Check the URL and confirm the app is running."
+                    : "Paste the app address Zen Studio should open."}>
+                  <Field label="App URL" required htmlFor="app-url"
+                    error={touched && url && !urlValid ? "Enter a full address, e.g. https://your-app.example.com or http://localhost:3000" : null}>
+                    <div className="input-wrap">
+                      <Icon name="link" size={18} />
+                      <input id="app-url" className="input" type="url" inputMode="url" placeholder="https://your-app.example.com"
+                        value={url} aria-invalid={touched && url && !urlValid ? "true" : undefined} required
+                        onBlur={() => setTouched(true)}
+                        onChange={(e) => { setUrl(e.target.value); setCheck({ state: "idle" }); }} />
+                    </div>
+                  </Field>
+                </GuideHint>
               </div>
               <button type="button" className="btn" disabled={!urlValid || check.state === "loading"} onClick={checkApp}>
                 {check.state === "loading" ? <><span className="spinner" style={{ width: 16, height: 16, borderWidth: 2 }} />Checking…</> : "Check app"}
@@ -119,15 +143,31 @@ export default function NewVideoPage({ options }) {
                 <Alert intent="ok" title={check.title || "App reachable"}>
                   Found {check.pages} page{check.pages === 1 ? "" : "s"} in {check.seconds}s.
                   {check.nav?.length > 0 && (
-                    <div className="row" style={{ flexWrap: "wrap", gap: 6, marginTop: 8 }} aria-label="Navigation found">
-                      {check.nav.map((n) => <span key={n} className="tag">{n}</span>)}
+                    <div style={{ marginTop: 8 }}>
+                      <p className="meta" style={{ marginBottom: 6 }}>Add a page as a draft action (you can edit it):</p>
+                      <div className="row" style={{ flexWrap: "wrap", gap: 6 }} aria-label="Suggested page actions">
+                        {check.nav.map((n) => (
+                          <button key={n} type="button" className="tag tag-action" onClick={() => addDirection(n)}>
+                            <Icon name="plus" size={13} />{n}
+                          </button>
+                        ))}
+                      </div>
                     </div>
                   )}
                 </Alert>
               </div>
             )}
             {check.state === "error" && (
-              <div style={{ marginTop: 16 }}><Alert intent="error" title="Couldn't open the app">{check.message}</Alert></div>
+              <div style={{ marginTop: 16 }}>
+                <Alert intent="error" title="Couldn't open the app">
+                  Check that the address is correct, the app is running and reachable, and any required sign-in is ready.
+                  Fix the issue, then choose <strong>Check app</strong> to try again.
+                  <details className="disclosure" style={{ marginTop: 8 }}>
+                    <summary>Technical details</summary>
+                    <code style={{ display: "block", marginTop: 8, overflowWrap: "anywhere" }}>{check.message}</code>
+                  </details>
+                </Alert>
+              </div>
             )}
           </section>
 
@@ -145,25 +185,42 @@ export default function NewVideoPage({ options }) {
                   <input ref={fileInput} type="file" accept=".txt,text/plain" hidden onChange={upload} />
                 </div>
               } />
-            <Field label="Narration script" required htmlFor="transcript"
-              hint="Separate sections with a line containing ---. Lines like “Click Approve” become actions; everything else is spoken.">
-              <textarea id="transcript" className="textarea" value={transcript} placeholder={PLACEHOLDER}
-                onChange={(e) => setTranscript(e.target.value)} spellCheck={true} required />
-            </Field>
+            <GuideHint type={transcript.trim() ? "instruction" : "correction"}
+              message={transcript.trim()
+                ? `Zen Studio currently detects ${stats.words} words and ${stats.directions} stage directions. Use --- to separate sections.`
+                : "Add the narration and the actions to demonstrate. Use --- to separate sections; this field is required."}>
+              <Field label="Narration script" required htmlFor="transcript"
+                hint="Separate sections with a line containing ---. Lines like “Click Approve” become actions; everything else is spoken.">
+                <textarea id="transcript" className="textarea" value={transcript} placeholder={PLACEHOLDER}
+                  onChange={(e) => setTranscript(e.target.value)} spellCheck={true} required />
+              </Field>
+            </GuideHint>
             <div className="stats" style={{ marginTop: 12 }} aria-live="polite">
               <span>{stats.words} words</span>
               <span>≈ {stats.minutes.toFixed(1)} min narration</span>
-              {stats.segments > 0 && <span>{stats.segments} sections</span>}
+              <span>{stats.segments} section{stats.segments === 1 ? "" : "s"} · {stats.segmentsWithoutActions} need an action</span>
               <span className="row" style={{ gap: 6 }}><Icon name="list" size={16} />{stats.directions} stage directions detected</span>
             </div>
+            {stats.words < 5 && (
+              <GuideNote type="correction" label="Next step">
+                Add at least 5 narration words. Zen Studio needs a short script before it can draft on-screen steps.
+              </GuideNote>
+            )}
           </section>
         </div>
 
-        <section className="panel rise" style={{ animationDelay: "120ms", position: "sticky", top: "calc(var(--header-h) + 24px)" }}
+        <section className="panel rise video-settings-panel" style={{ animationDelay: "120ms", position: "sticky", top: "calc(var(--header-h) + 24px)" }}
           aria-labelledby="settings-title">
           <PanelHead icon="settings" tone="turq" title={<span id="settings-title">Video settings</span>} />
+          <div className="settings-nudge" aria-hidden="true">
+            <span className="settings-nudge-label"><Icon name="info" size={15} /> Optional · personalize if useful</span>
+            <span className="settings-nudge-copy">Defaults are ready. Adjust any of these before generating:</span>
+            <span className="settings-nudge-groups">
+              <span>Title</span><span>Voice &amp; pace</span><span>Music &amp; effects</span>
+            </span>
+          </div>
           <div className="stack" style={{ gap: 18 }}>
-            <Field label="Title" htmlFor="title">
+            <Field label={<span>Title <span className="badge b-gray plain" style={{ height: 20, fontSize: 10 }}>Optional</span></span>} htmlFor="title">
               <input id="title" className="input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Procure-to-Pay walkthrough" />
             </Field>
             <Field label="Voice" htmlFor="voice">
@@ -196,10 +253,13 @@ export default function NewVideoPage({ options }) {
         <span className="badge b-violet plain">Step 1 of 3</span>
         <span className="grow">Next: Zen Studio drafts the on-screen steps with Azure OpenAI. You'll review them before recording starts.</span>
         <button type="button" className="btn" onClick={() => navigate("/")}>Cancel</button>
-        <button type="submit" className="btn btn-primary btn-lg" disabled={!canSubmit}>
-          {submitting ? <span className="spinner" style={{ width: 18, height: 18, borderWidth: 2, borderColor: "rgba(255,255,255,.4)", borderTopColor: "#fff" }} /> : <Icon name="sparkles" />}
-          Generate script
-        </button>
+        <GuideHint inline type="completion" spotlight message="Generate creates a draft for your review. It does not start recording; you choose when to start that later.">
+          <button type="submit" className="btn btn-primary btn-lg" disabled={!canSubmit} aria-keyshortcuts="Control+Enter Meta+Enter">
+            {submitting ? <span className="spinner" style={{ width: 18, height: 18, borderWidth: 2, borderColor: "rgba(255,255,255,.4)", borderTopColor: "#fff" }} /> : <Icon name="sparkles" />}
+            Generate script
+          </button>
+        </GuideHint>
+        <span className="kbd-plain generate-shortcut" aria-hidden="true">Ctrl+Enter</span>
       </div>
     </form>
   );

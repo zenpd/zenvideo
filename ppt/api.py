@@ -23,6 +23,8 @@ import binascii
 import datetime
 import hashlib
 import json
+import logging
+import os
 import re
 import shutil
 import threading
@@ -38,15 +40,20 @@ from ppt.designs import DEFAULT, DESIGNS, catalog, deck_file
 from ppt.report import report_file
 from ppt.writer import AUDIENCES, LENGTHS, add_usage, clean_brief
 
+_logger = logging.getLogger(__name__)
 ROOT = Path(__file__).resolve().parent.parent
 DECKS_DIR = ROOT / "build" / "decks"
+DECK_ARCHIVE_DIR = DECKS_DIR / ".trash"
+DECK_ARCHIVE_RETENTION_DAYS = 30
 
 router = APIRouter(prefix="/api/ppt")
 OUTPUTS = ("pptx", "docx", "pdf")
 DOC_DESIGN = "consulting"        # the look of a Word or PDF document made without a deck: navy and teal, Arial
 _lock = threading.RLock()
 _jobs: dict[str, dict] = {}
+_archived: dict[str, dict] = {}
 _logs: dict[str, list[str]] = {}
+_archive_expiry_timers: dict[str, threading.Timer] = {}
 
 
 def _now() -> str:
@@ -55,6 +62,55 @@ def _now() -> str:
 
 def _dir(deck_id: str) -> Path:
     return DECKS_DIR / deck_id
+
+
+def _archive_timestamp(job: dict) -> datetime.datetime:
+    archived_at = datetime.datetime.fromisoformat(job["archived_at"])
+    return archived_at.astimezone() if archived_at.tzinfo is None else archived_at
+
+
+def _archive_seconds_left(job: dict) -> float:
+    expires_at = _archive_timestamp(job) + datetime.timedelta(days=DECK_ARCHIVE_RETENTION_DAYS)
+    return (expires_at - datetime.datetime.now().astimezone()).total_seconds()
+
+
+def _archive_days_left(job: dict) -> int:
+    seconds_left = _archive_seconds_left(job)
+    return 0 if seconds_left <= 0 else max(1, int((seconds_left + 86399) // 86400))
+
+
+def _schedule_archive_expiry(deck_id: str, delay: float) -> None:
+    timer = threading.Timer(max(0, delay), lambda: _expire_archived_deck(deck_id, timer))
+    timer.daemon = True
+    _archive_expiry_timers[deck_id] = timer
+    timer.start()
+
+
+def _expire_archived_deck(deck_id: str, timer: threading.Timer) -> None:
+    with _lock:
+        if _archive_expiry_timers.get(deck_id) is not timer:
+            return
+        job = _archived.get(deck_id)
+        if job is None:
+            _archive_expiry_timers.pop(deck_id, None)
+            return
+        seconds_left = _archive_seconds_left(job)
+        if seconds_left > 0:
+            _schedule_archive_expiry(deck_id, seconds_left)
+            return
+        archive_path = DECK_ARCHIVE_DIR / deck_id
+        if not archive_path.exists():
+            _archived.pop(deck_id, None)
+            _archive_expiry_timers.pop(deck_id, None)
+            return
+        try:
+            shutil.rmtree(archive_path)
+        except OSError:
+            _logger.exception("Could not permanently remove expired archived deck %s", deck_id)
+            _schedule_archive_expiry(deck_id, 3600)
+            return
+        _archived.pop(deck_id, None)
+        _archive_expiry_timers.pop(deck_id, None)
 
 
 def _save(job: dict) -> None:
@@ -80,11 +136,40 @@ def _log(deck_id: str, msg: str) -> None:
 
 def _load() -> None:
     DECKS_DIR.mkdir(parents=True, exist_ok=True)
-    for f in DECKS_DIR.glob("*/job.json"):
+    DECK_ARCHIVE_DIR.mkdir(parents=True, exist_ok=True)
+    for archived_path in DECK_ARCHIVE_DIR.iterdir():
+        if not archived_path.is_dir() or not (archived_path / "job.json").is_file():
+            continue
+        job = json.loads((archived_path / "job.json").read_text(encoding="utf-8"))
+        try:
+            archived_at = _archive_timestamp(job)
+        except (KeyError, TypeError, ValueError):
+            archived_at = datetime.datetime.fromtimestamp(archived_path.stat().st_mtime).astimezone()
+        normalized_archived_at = archived_at.isoformat(timespec="seconds")
+        if job.get("archived_at") != normalized_archived_at:
+            job["archived_at"] = normalized_archived_at
+            (archived_path / "job.json").write_text(json.dumps(job, indent=2), encoding="utf-8")
+        seconds_left = _archive_seconds_left(job)
+        if seconds_left <= 0:
+            try:
+                shutil.rmtree(archived_path)
+            except OSError:
+                _logger.exception("Could not permanently remove expired archived deck %s", job["id"])
+                _archived[job["id"]] = job
+                _schedule_archive_expiry(job["id"], 3600)
+            continue
+        _archived[job["id"]] = job
+        _schedule_archive_expiry(job["id"], seconds_left)
+    for deck_path in DECKS_DIR.iterdir():
+        if not deck_path.is_dir() or deck_path == DECK_ARCHIVE_DIR:
+            continue
+        f = deck_path / "job.json"
+        if not f.is_file():
+            continue
         job = json.loads(f.read_text(encoding="utf-8"))
         if job["status"] == "running":
             job.update(status="failed", error="Interrupted: the server was restarted.")
-            _save(job)
+            f.write_text(json.dumps(job, indent=2), encoding="utf-8")
         _jobs[job["id"]] = job
         log = f.parent / "job.log"
         _logs[job["id"]] = log.read_text(encoding="utf-8").splitlines() if log.exists() else []
@@ -312,6 +397,18 @@ def list_decks(video: str = ""):
             for j in jobs]
 
 
+@router.get("/decks/archive")
+def list_archived_decks():
+    with _lock:
+        jobs = sorted(_archived.values(), key=lambda j: j.get("archived_at", j["created"]), reverse=True)
+        return [
+            {**job, "retention_days_left": _archive_days_left(job),
+             "documents": len(list((DECK_ARCHIVE_DIR / job["id"] / "docs").iterdir()))
+             if (DECK_ARCHIVE_DIR / job["id"] / "docs").exists() else 0}
+            for job in jobs
+        ]
+
+
 def _uploads(files: list[Upload]) -> list[tuple[str, bytes]]:
     """The uploaded documents, checked: Word, PDF or Excel, at most MAX_FILES, each within MAX_BYTES."""
     if len(files) > documents.MAX_FILES:
@@ -526,6 +623,82 @@ def deck_download(deck_id: str, name: str):
     if name not in {deck_file(t) for t in DESIGNS} or not (_dir(deck_id) / name).exists():
         raise HTTPException(404, "Not generated yet")
     return FileResponse(_dir(deck_id) / name, filename=f"{safe} - {DESIGNS[next(t for t in DESIGNS if deck_file(t) == name)].name}.pptx")
+
+
+@router.post("/decks/{deck_id}/archive")
+def archive_deck(deck_id: str):
+    with _lock:
+        job = _get(deck_id)
+        if job["status"] == "running":
+            raise HTTPException(409, "This deck is still being generated")
+        DECK_ARCHIVE_DIR.mkdir(parents=True, exist_ok=True)
+        archive_path = DECK_ARCHIVE_DIR / deck_id
+        if archive_path.exists():
+            raise HTTPException(409, "This deck is already in the archive")
+        previous_archived_at = job.get("archived_at")
+        job["archived_at"] = datetime.datetime.now().astimezone().isoformat(timespec="seconds")
+        _save(job)
+        try:
+            os.replace(_dir(deck_id), archive_path)
+        except OSError as e:
+            if previous_archived_at is None:
+                job.pop("archived_at", None)
+            else:
+                job["archived_at"] = previous_archived_at
+            _save(job)
+            _logger.exception("Could not archive deck %s", deck_id)
+            raise HTTPException(500, "Could not move this deck to the archive") from e
+        _jobs.pop(deck_id, None)
+        _logs.pop(deck_id, None)
+        _archived[deck_id] = job
+        _schedule_archive_expiry(deck_id, _archive_seconds_left(job))
+    return {"archived": deck_id}
+
+
+@router.post("/decks/{deck_id}/restore")
+def restore_archived_deck(deck_id: str):
+    with _lock:
+        archive_path = DECK_ARCHIVE_DIR / deck_id
+        if deck_id not in _archived or not archive_path.is_dir():
+            raise HTTPException(404, "No archived deck with this ID")
+        active_path = _dir(deck_id)
+        if active_path.exists():
+            raise HTTPException(409, "A deck with this ID already exists")
+        os.replace(archive_path, active_path)
+        try:
+            job = json.loads((active_path / "job.json").read_text(encoding="utf-8"))
+            job.pop("archived_at", None)
+            (active_path / "job.json").write_text(json.dumps(job, indent=2), encoding="utf-8")
+        except (OSError, ValueError) as e:
+            os.replace(active_path, archive_path)
+            _logger.exception("Could not restore archived deck %s", deck_id)
+            raise HTTPException(500, "Could not restore this deck") from e
+        timer = _archive_expiry_timers.pop(deck_id, None)
+        if timer:
+            timer.cancel()
+        _jobs[deck_id] = job
+        _archived.pop(deck_id, None)
+        log_file = active_path / "job.log"
+        _logs[deck_id] = log_file.read_text(encoding="utf-8").splitlines() if log_file.exists() else []
+    return _view(deck_id)
+
+
+@router.delete("/decks/archive/{deck_id}")
+def permanently_delete_archived_deck(deck_id: str):
+    with _lock:
+        archive_path = DECK_ARCHIVE_DIR / deck_id
+        if deck_id not in _archived or not archive_path.is_dir():
+            raise HTTPException(404, "No archived deck with this ID")
+        try:
+            shutil.rmtree(archive_path)
+        except OSError as e:
+            _logger.exception("Could not permanently delete archived deck %s", deck_id)
+            raise HTTPException(500, "Could not permanently delete this deck") from e
+        _archived.pop(deck_id, None)
+        timer = _archive_expiry_timers.pop(deck_id, None)
+        if timer:
+            timer.cancel()
+    return {"permanently_deleted": deck_id}
 
 
 @router.delete("/decks/{deck_id}")

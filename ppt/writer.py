@@ -237,7 +237,12 @@ def _numbers_in(text: str) -> set[float]:
     """Every number the material states, as digits or as words ('six hundred thousand' -> 600000)."""
     found = set()
     for m in re.finditer(r"(\d+(?:[.,]\d+)*)\s*(k|m|b|bn|mn|thousand|million|billion)?\b", text.lower()):
-        v = float(m[1].replace(",", ""))
+        try:
+            v = float(m[1].replace(",", ""))
+        except ValueError:
+            # Dotted versions (for example 1.36.0) match the broad number pattern,
+            # but are identifiers rather than numeric values.
+            continue
         mult = {"thousand": 1e3, "million": 1e6, "billion": 1e9}.get(m[2] or "", _SCALE.get(m[2] or "", 1))
         found |= {v, v * mult}
     found |= _word_numbers(text)
