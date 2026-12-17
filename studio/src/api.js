@@ -54,8 +54,10 @@ export const api = {
   explainer: (id) => request(`${ex}/videos/${id}`),
   createExplainer: (body) => exPost("/videos", body),
   buildExplainer: (id, body) => exPost(`/videos/${id}/build`, body),
+  stopExplainer: (id) => exPost(`/videos/${id}/stop`),
   removeExplainer: (id) => request(`${ex}/videos/${id}`, { method: "DELETE" }),
   explainerFileUrl: (id, name) => `${ex}/videos/${id}/files/${name}`,
+  search: (q) => request(`/api/search?q=${encodeURIComponent(q)}`),
   fileUrl: (id, name) => `${base}/jobs/${id}/files/${name}`,
   eventsUrl: (id) => `${base}/jobs/${id}/events`,
 };

@@ -16,6 +16,7 @@ topic.
 import re
 
 from explainer.planner import WPM, _cue, _said, _text, sentences
+from ppt.icons import ICONS
 from ppt.writer import StoryError, _numbers_in, _scrub, _stated, _vocab, chat_json
 
 # id -> look and default voice: British office people in business dress, with British voices. Each one is drawn in
@@ -35,8 +36,67 @@ CAST = {
     "harry":     {"name": "Harry", "voice": "bm_lewis", "skin": "#efc6a8", "hair": "#7a4528", "hair_style": "side",
                   "outfit": "knit", "top": "#24395c", "top2": "#1b2c47", "glasses": True, "beard": False,
                   "lips": "#b8786a", "eyes": "#5a6f86"},
+    # the second set (picked from build/character_options.html); voices from the four British ones installed
+    "priya":     {"name": "Priya", "voice": "bf_isabella", "skin": "#c98d66", "hair": "#15100d", "hair_style": "ponytail",
+                  "outfit": "blazer", "top": "#f4f6f9", "top2": "#0e5e6f", "glasses": False, "beard": False,
+                  "lips": "#a8565a", "eyes": "#3b2416", "lashes": True, "earrings": "stud"},
+    "arjun":     {"name": "Arjun", "voice": "bm_george", "skin": "#b98058", "hair": "#141010", "hair_style": "quiff",
+                  "outfit": "shirt", "top": "#cfe3f5", "top2": "#cfe3f5", "glasses": False, "beard": "full",
+                  "lips": "#8a5444", "eyes": "#3b2416"},
+    "aisha":     {"name": "Aisha", "voice": "bf_isabella", "skin": "#d9a684", "hair": "#26405f", "hair_style": "hijab",
+                  "outfit": "blazer", "top": "#f4f6f9", "top2": "#5b6270", "glasses": False, "beard": False,
+                  "brows": "#2a1a12", "lips": "#b05f62", "eyes": "#4a2e1f", "lashes": True},
+    "kwame":     {"name": "Kwame", "voice": "bm_george", "skin": "#5e3a26", "hair": "#120c09", "hair_style": "buzz",
+                  "outfit": "turtleneck", "top": "#2d3138", "top2": "#2d3138", "glasses": False, "beard": "full",
+                  "lips": "#6e3b30", "eyes": "#2a1810"},
+    "mei":       {"name": "Mei", "voice": "bf_isabella", "skin": "#f1d3b8", "hair": "#1a1414", "hair_style": "bob",
+                  "outfit": "cardigan", "top": "#e6d7bf", "top2": "#2b3a55", "glasses": "round", "beard": False,
+                  "lips": "#c4686c", "eyes": "#3b2416", "lashes": True},
+    "david":     {"name": "David", "voice": "bm_george", "skin": "#eec3a5", "hair": "#b9b6b2", "hair_style": "side",
+                  "outfit": "blazer", "top": "#f4f6f9", "top2": "#3a3f47", "tie": "#7c2d12", "glasses": True, "beard": False,
+                  "brows": "#8d8984", "lips": "#b4776a", "eyes": "#4f6d8a", "age": True},
+    "sophie":    {"name": "Sophie", "voice": "bf_emma", "skin": "#f6d8c4", "hair": "#d2ab62", "hair_style": "bun",
+                  "outfit": "shirt", "top": "#dbe9f6", "top2": "#dbe9f6", "glasses": False, "beard": False,
+                  "brows": "#9a7440", "lips": "#c8676d", "eyes": "#4a78a8", "lashes": True, "earrings": "pearl"},
+    "zara":      {"name": "Zara", "voice": "bf_emma", "skin": "#8a5a3c", "hair": "#1c120d", "hair_style": "afro",
+                  "outfit": "blouse", "top": "#c8902a", "top2": "#c8902a", "glasses": False, "beard": False,
+                  "lips": "#8e4a45", "eyes": "#2f1d12", "lashes": True, "earrings": "hoop"},
+    "rohan":     {"name": "Rohan", "voice": "bm_lewis", "skin": "#c48a60", "hair": "#1a1210", "hair_style": "short",
+                  "outfit": "polo", "top": "#1f6f5c", "top2": "#1f6f5c", "glasses": False, "beard": "stubble",
+                  "lips": "#8e5848", "eyes": "#3b2416"},
+    "margaret":  {"name": "Margaret", "voice": "bf_isabella", "skin": "#f3d2bf", "hair": "#cfccc8", "hair_style": "bob",
+                  "outfit": "cardigan", "top": "#7a3b4f", "top2": "#f4efe6", "glasses": False, "beard": False,
+                  "brows": "#9b958f", "lips": "#b8646a", "eyes": "#5b7f9a", "lashes": True, "earrings": "pearl", "age": True},
+    "tom":       {"name": "Tom", "voice": "bm_lewis", "skin": "#f6d5c1", "hair": "#b4572e", "hair_style": "short",
+                  "outfit": "knit", "top": "#2f5d50", "top2": "#2f5d50", "glasses": False, "beard": False,
+                  "lips": "#c07a6e", "eyes": "#5b7f5a", "freckles": True},
+    "grace":     {"name": "Grace", "voice": "bf_emma", "skin": "#6e4630", "hair": "#140d0a", "hair_style": "curly",
+                  "outfit": "blazer", "top": "#f4f6f9", "top2": "#9b2335", "glasses": False, "beard": False,
+                  "lips": "#7e3f3a", "eyes": "#2f1d12", "lashes": True, "earrings": "stud"},
+    "sam":       {"name": "Sam", "voice": "bm_lewis", "skin": "#d7a27e", "hair": "#4a3326", "hair_style": "bald",
+                  "outfit": "shirt", "top": "#f2f4f7", "top2": "#f2f4f7", "glasses": False, "beard": "full",
+                  "lips": "#a86a5a", "eyes": "#4a3326"},
+    "ananya":    {"name": "Ananya", "voice": "bf_emma", "skin": "#b77a52", "hair": "#120d0b", "hair_style": "long",
+                  "outfit": "blouse", "top": "#0f766e", "top2": "#0f766e", "glasses": False, "beard": False,
+                  "lips": "#9a5050", "eyes": "#2f1d12", "lashes": True, "earrings": "stud"},
+    "leo":       {"name": "Leo", "voice": "bm_george", "skin": "#d9a47c", "hair": "#3b2a1e", "hair_style": "curly",
+                  "outfit": "knit", "top": "#1e3a5f", "top2": "#1e3a5f", "glasses": "round", "beard": False,
+                  "glasses_color": "#5b3a1e", "lips": "#a86a5a", "eyes": "#4a3326"},
+    "hannah":    {"name": "Hannah", "voice": "bf_isabella", "skin": "#f5d6c2", "hair": "#8a3b22", "hair_style": "long",
+                  "outfit": "blazer", "top": "#f4f6f9", "top2": "#1e2b4a", "glasses": False, "beard": False,
+                  "lips": "#c0636a", "eyes": "#5b7f5a", "lashes": True, "freckles": True},
+    # traced from a picture as cut-out puppets (build/Characters.zip) and used exactly as drawn: each keeps the
+    # picture's coordinates, Ethan on the left, Maya on the right. scene: they only come as this pair, seated in their
+    # studio room (build/Room.zip); the colours are for the studio's cast picker only. They look in their twenties, so
+    # they have young voices: Maya af_bella, Ethan am_puck (from Kokoro v1.0, models/kokoro-v1.0; the British voices
+    # and am_michael sound older)
+    "ethan":     {"name": "Ethan", "voice": "am_puck", "skin": "#f6c59d", "hair": "#4a2c1d", "hair_style": "quiff",
+                  "outfit": "blazer", "top": "#b9cdec", "top2": "#2b3966", "glasses": True, "beard": False, "scene": True},
+    "maya":      {"name": "Maya", "voice": "af_bella", "skin": "#f9c49b", "hair": "#3b2218", "hair_style": "ponytail",
+                  "outfit": "cardigan", "top": "#b48cc4", "top2": "#f7f3ef", "glasses": False, "beard": False, "scene": True},
 }
 DEFAULT_CAST = ("emily", "oliver")
+DEFAULT_HOSTED = ("maya", "ethan")      # the topic explainer (explainer.hosted): the pair in their room
 # the presenters' studio people (explainer/web/stage.js): full-body, in business dress; British voices by default
 STUDIO_CAST = {
     "sophie": {"name": "Sophie", "voice": "bf_emma", "body": "f", "skin": "#f1c6a6", "hair": "#5a3825",
@@ -60,10 +120,13 @@ def presets_for(fmt: str) -> tuple[dict, tuple[str, str]]:
     """The people a format can cast, and its default pair."""
     if fmt == "presenters":
         return STUDIO_CAST, DEFAULT_STUDIO
+    if fmt == "hosted":
+        return CAST, DEFAULT_HOSTED
     return CAST, DEFAULT_CAST
 
 
 GESTURES = ("explain", "point", "open", "count", "think", "wave", "none")
+SCREEN_KINDS = ("points", "steps", "compare", "stat", "chart")      # what the wall screen can show (office.js)
 MOODS = ("neutral", "happy", "curious", "concerned", "excited")
 
 PROMPT = """You are a scriptwriter for short animated explainer videos in which two colleagues talk in an office. Turn
@@ -80,19 +143,37 @@ Return one JSON object:
     "gesture": one of explain, point (at the wall screen), open (open hands, a question or welcome), count (listing
       things), think, wave (only the first greeting), none,
     "mood": one of neutral, happy, curious, concerned, excited,
-    "screen": optional - what the wall screen shows from this line on: {"title": max 5 words, "points": [0-3 {"text":
-      max 5 words, "cue": 1-4 words copied exactly from this line's "say", where that point is said}], "value": a figure
-      from this line as digits with its unit (max 8 chars) or ""} - give it when B explains something worth showing
-      (the problem, the steps, the features, a number); about every second or third line of B}
+    "screen": optional - what the wall screen shows from this line on: {"kind": one of the kinds below, "title": max 5
+      words, "points": [{"text": max 5 words, "cue": 1-4 words copied exactly from this line's "say", where that
+      point is said, "icon": one of [ICONS] or "", and "side" or "value" as the kind needs}], "value": a figure from
+      this line as digits with its unit (max 8 chars) or "", "before" and "after": compare's two column names (max 3
+      words each)} - give it when B explains something worth showing; about every second or third line of B}
  ]
 }
 
+The wall screen's kinds - pick the one that fits what the line says, and vary them across the video:
+- "points": 1-3 key points or features, each with a fitting icon (the usual one).
+- "steps": a process or workflow, 2-4 steps in order, one point per step (the "text" a short verb phrase).
+- "compare": the problem against the solution, or before against after: 2-4 points, each with "side": "before" or
+  "after" (at least one each); "before" and "after" name the columns (e.g. "Today", "With the app").
+- "stat": one striking figure the line states: "value" and a "title" saying what it measures; no points.
+- "chart": 2-4 figures the line states, to compare: each point's "value" is the figure as written, "text" its label.
+Use stat and chart only with figures the narration states.
+
 How to write it:
 - HARD LIMIT: at most [MAXLINES] lines, each at most [PERLINE] words (A's questions shorter) - the video has a
-  fixed length. Cover the narration's key points briefly rather than all of its detail. Open with a short greeting and A raising the topic; end with A summing up
-  in one line and B with the closing thought or call to action from the narration.
+  fixed length. Cover the narration's key points briefly rather than all of its detail.
+- Hook the viewer at once: after a short greeting, the first two lines state the problem the narration solves, or its
+  most striking fact - why this matters - before any detail.
+- Somewhere in the middle, A raises one honest doubt a viewer would have ("But doesn't that...?", "What about...?")
+  and B answers it with the narration's facts.
+- Make it concrete: where the narration gives an example, a use case or a figure, B uses it ("For example, ...").
+- End with A summing up in one line, and B with the narration's call to action (what to do next) if it gives one,
+  otherwise its closing thought.
 - Keep the narration's key points, names and figures, in its order; B says the facts, A's questions lead to
-  them. Short, natural sentences people really say; contractions are fine. A's lines are short (often 5-15 words).
+  them. Short, natural sentences people really say; contractions are fine. A's lines are short (often 5-15 words),
+  and A sometimes reacts before asking ("That's handy. So how...?"). Vary the rhythm: some lines one short sentence,
+  some two or three.
 - Facts: use ONLY what the narration states. Never invent numbers, customers, prices, results, other people's names
   or company names. They call each other only by their names in "cast".
 - No stage directions, no sound effects, no emojis, no exclamation-mark spam (one or two in the whole talk is fine).
@@ -140,7 +221,7 @@ def plan_dialogue(narration: str, title: str = "", cast: tuple[str, str] = DEFAU
     presets, default = presets_for(fmt)
     people = [presets.get(c) or presets[default[i]] for i, c in enumerate(cast)]
     words, n_lines = budget(target_seconds, fmt)
-    prompt = (PRESENTERS if fmt == "presenters" else PROMPT).replace("[WORDS]", str(words)).replace(
+    prompt = (PRESENTERS if fmt == "presenters" else PROMPT).replace("[ICONS]", ", ".join(ICONS)).replace("[WORDS]", str(words)).replace(
         "[LINES]", f"{n_lines - 2}-{n_lines}").replace("[MAXLINES]", str(n_lines)).replace("[SECONDS]", str(target_seconds)).replace(
         "[PERLINE]", str(per_line(words, n_lines)))
     payload = {"product_name": title or None, "cast": {"A": people[0]["name"], "B": people[1]["name"]},
@@ -266,6 +347,64 @@ def _vary_gestures(lines: list[dict]) -> None:
         last[who].append(ln["gesture"])
 
 
+def _screen(sc: dict, say: str, fact, numbers, fmt: str) -> dict:
+    """One wall-screen slide made safe: a known kind and icons, only figures the narration states, each point's cue
+    from its line. A kind whose parts are missing (a chart without figures, a compare with one side) becomes a plain
+    list of points."""
+    stated = lambda v: v if v and re.search(r"\d", v) and _stated(v, numbers) else ""   # noqa: E731
+    kind = sc.get("kind") if sc.get("kind") in SCREEN_KINDS and fmt != "presenters" else "points"
+    points = []
+    for p in sc.get("points") or []:
+        if not isinstance(p, dict) or not (x := fact(p.get("text"), 6)):
+            continue
+        q = {"text": x, "cue": _cue(p.get("cue"), say)}
+        if p.get("icon") in ICONS:
+            q["icon"] = p["icon"]
+        if kind == "compare":
+            q["side"] = "before" if p.get("side") == "before" else "after"
+        if kind == "chart":
+            q["value"] = stated(_text(p.get("value"))[:9])
+        points.append(q)
+    screen = {"kind": kind, "title": fact(sc.get("title"), 6), "points": points, "value": stated(_text(sc.get("value"))[:9])}
+    unit = lambda v: re.sub(r"[\d.,\s]", "", v).lower()   # noqa: E731 - bars compare like with like: 3 days vs 5 minutes can't
+    if kind == "chart" and (len(points) < 2 or not all(q["value"] for q in points)
+                            or len({unit(q["value"]) for q in points}) > 1) or \
+            kind == "compare" and len({q["side"] for q in points}) < 2 or \
+            kind == "steps" and len(points) < 2 or kind == "stat" and not screen["value"]:
+        screen["kind"] = "points"
+        for q in points:
+            q.pop("side", None), q.pop("value", None)
+    if screen["kind"] == "compare":
+        screen.update(before=fact(sc.get("before"), 3) or "Before", after=fact(sc.get("after"), 3) or "After")
+    cap = 6 if fmt == "presenters" else {"steps": 4, "compare": 4, "chart": 4, "stat": 0}.get(screen["kind"], 3)
+    screen["points"] = points[:cap]
+    return screen
+
+
+def check_line(ln, numbers, vocab, fact, fmt: str = "conversation") -> dict | None:
+    """One line made safe (None: not usable): a known speaker, only stated figures and known names, a gesture and a
+    mood from the fixed sets, and its wall-screen slide checked."""
+    if not isinstance(ln, dict) or ln.get("speaker") not in ("A", "B"):
+        return None
+    say = _scrub(re.sub(r"\s+", " ", str(ln.get("say") or "")).strip(), numbers, vocab)
+    say = re.sub(r"[*_#\[\]]", "", say).strip()
+    if not say:
+        return None
+    out = {"speaker": 0 if ln["speaker"] == "A" else 1, "say": say,
+           "gesture": ln.get("gesture") if ln.get("gesture") in GESTURES else "explain",
+           "mood": ln.get("mood") if ln.get("mood") in MOODS else "neutral"}
+    if out["gesture"] == "explain" and say.rstrip().endswith("?"):
+        out["gesture"] = "open"
+    sc = ln.get("screen")
+    if isinstance(sc, dict):
+        screen = _screen(sc, say, fact, numbers, fmt)
+        if screen["title"] or screen["points"] or screen["value"]:
+            out["screen"] = screen
+            if out["gesture"] in ("explain", "none"):
+                out["gesture"] = "point"
+    return out
+
+
 def check(raw: dict, said: list[str], title: str, cast: tuple[str, str], fmt: str = "conversation") -> dict:
     """The conversation made safe: only stated figures and known names in what is said and shown, screen points
     with cues from their line, gestures and moods from the fixed sets, both speakers present."""
@@ -276,31 +415,7 @@ def check(raw: dict, said: list[str], title: str, cast: tuple[str, str], fmt: st
     app_name = title or _text(raw.get("app_name"), 4)
     vocab = _vocab(narration, title, app_name, people[0]["name"], people[1]["name"])
     fact = lambda v, n=0: _scrub(_text(v, n), numbers, vocab, title_case=True)   # noqa: E731
-    lines = []
-    for ln in raw.get("lines") or []:
-        if not isinstance(ln, dict) or ln.get("speaker") not in ("A", "B"):
-            continue
-        say = _scrub(re.sub(r"\s+", " ", str(ln.get("say") or "")).strip(), numbers, vocab)
-        say = re.sub(r"[*_#\[\]]", "", say).strip()
-        if not say:
-            continue
-        out = {"speaker": 0 if ln["speaker"] == "A" else 1, "say": say,
-               "gesture": ln.get("gesture") if ln.get("gesture") in GESTURES else "explain",
-               "mood": ln.get("mood") if ln.get("mood") in MOODS else "neutral"}
-        if out["gesture"] == "explain" and say.rstrip().endswith("?"):
-            out["gesture"] = "open"
-        sc = ln.get("screen")
-        if isinstance(sc, dict):
-            value = _text(sc.get("value"))[:9]
-            screen = {"title": fact(sc.get("title"), 6),
-                      "points": [{"text": x, "cue": _cue(p.get("cue"), say)} for p in sc.get("points") or []
-                                 if isinstance(p, dict) and (x := fact(p.get("text"), 6))][:6 if fmt == "presenters" else 3],
-                      "value": value if value and re.search(r"\d", value) and _stated(value, numbers) else ""}
-            if screen["title"] or screen["points"] or screen["value"]:
-                out["screen"] = screen
-                if out["gesture"] in ("explain", "none"):
-                    out["gesture"] = "point"
-        lines.append(out)
+    lines = [out for ln in raw.get("lines") or [] if (out := check_line(ln, numbers, vocab, fact, fmt))]
     _vary_gestures(lines)
     if len(lines) < 3 or len({ln["speaker"] for ln in lines}) < 2:
         raise StoryError("the conversation came back too short - try again")

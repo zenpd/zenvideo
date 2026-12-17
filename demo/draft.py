@@ -20,7 +20,7 @@ from dotenv import load_dotenv
 from playwright.sync_api import sync_playwright
 
 from demo.script import ScriptError, load
-from demo.text import find_phrase, spoken, tokens
+from demo.text import LANGS, find_phrase, spoken, tokens
 
 EXAMPLES = Path(__file__).parent / "examples"
 MAX_PAGES = 10
@@ -114,6 +114,20 @@ Narration style - a natural product demo, not a voice reading out clicks:
   leave the upload out.
 - Text fields: use role "textbox" (never "input" or "textarea", which are not roles).
 - Return only the JSON object."""
+
+
+def language_note(lang: str) -> str:
+    """The extra instruction for a narration that is not in English."""
+    name = LANGS[lang]["name"]
+    note = (f"NARRATION LANGUAGE: {name}. Write every 'say', 'title', 'intro_subtitle' and 'outro_subtitle' in {name}. "
+            f"If the transcript's narration is in another language, translate it faithfully into natural spoken {name} "
+            f"(same meaning and facts, nothing added or left out). Every at_word / until_word must be copied exactly "
+            f"from the {name} 'say' of its own segment. Everything that points at the app stays exactly as the app "
+            f"shows it, untranslated: TARGET names and text, fill values, select options, URLs. Keep brand names and "
+            f"acronyms in Latin capitals (ICICI, EMI, AI). Write numbers as digits.")
+    if lang == "hi":
+        note += " Write Hindi in Devanagari script, end sentences with '।', and use Indian number grouping (10,00,000)."
+    return note
 
 
 class DraftError(RuntimeError):
@@ -267,7 +281,7 @@ def _direction_click(direction: str) -> dict | None:
     return {"click": {"role": "button", "name": label, "nth": "last", "timeout": 120}}
 
 
-def sanitize(doc: dict, transcript: str = "") -> list[str]:
+def sanitize(doc: dict, transcript: str = "", lang: str = "en") -> list[str]:
     """Deterministic clean-up of the model's common slips:
     - stage directions left inside 'say' (they would be spoken) are removed; a segment left with nothing at all gets
       a silent click for the stripped instruction, or is dropped - never left empty
@@ -310,7 +324,7 @@ def sanitize(doc: dict, transcript: str = "") -> list[str]:
                 continue
         kept_segments.append(seg)
         say = seg.get("say")
-        toks = tokens(spoken(say)) if isinstance(say, str) and say.strip() else []
+        toks = tokens(spoken(say, lang)) if isinstance(say, str) and say.strip() else []
         raw_actions = [a for a in seg.get("actions") or [] if isinstance(a, dict)]
         # A click that only focuses the field typed into next: fill focuses it itself.
         actions = []
@@ -377,7 +391,7 @@ def sanitize(doc: dict, transcript: str = "") -> list[str]:
             for body in bodies:
                 for key in ("at_word", "until_word"):
                     word = body.get(key)
-                    if isinstance(word, str) and (not toks or find_phrase(toks, word) is None):
+                    if isinstance(word, str) and (not toks or find_phrase(toks, word, lang) is None):
                         body.pop(key)
                         fixes.append(f"segment {i}: removed {key} {word!r} (not in that segment's narration)")
                 if "until_word" in body and "at_word" not in body and "at_word" not in action:
@@ -395,6 +409,7 @@ def compose(llm: dict, url: str, options: dict) -> dict:
     doc = {
         "title": options.get("title") or llm.get("title") or "Product demo",
         "url": url,
+        "languages": [options.get("language") or "en"],
         "voice": options.get("voice", "af_sky"),
         "speed": float(options.get("speed", 1.1)),
         "fps": 30,
@@ -428,6 +443,9 @@ def draft_script(url: str, transcript: str, options: dict, out_file: Path, log=p
         {"role": "assistant", "content": ex_json},
         {"role": "user", "content": json.dumps({"app_scan": scan, "transcript": transcript}, ensure_ascii=False)},
     ]
+    lang = options.get("language") or "en"
+    if LANGS[lang]["text"] != "en":
+        messages[-1]["content"] += "\n\n" + language_note(lang)
     client = AzureOpenAI(azure_endpoint=cfg["endpoint"], api_key=cfg["api_key"], api_version=cfg["api_version"])
 
     for attempt in range(1, 4):
@@ -437,7 +455,7 @@ def draft_script(url: str, transcript: str, options: dict, out_file: Path, log=p
         content = resp.choices[0].message.content or "{}"
         try:
             doc = compose(json.loads(content), url, options)
-            for fix in sanitize(doc, transcript):
+            for fix in sanitize(doc, transcript, lang):
                 log(f"  auto-fix: {fix}")
             out_file.write_text(yaml.safe_dump(doc, sort_keys=False, allow_unicode=True, width=120), encoding="utf-8")
             with tempfile.TemporaryDirectory() as td:

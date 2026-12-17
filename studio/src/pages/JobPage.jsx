@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import Icon from "../icons.jsx";
 import { api } from "../api.js";
 import { STAGES, duration, host, relativeTime } from "../format.js";
-import { useJob } from "../hooks.js";
+import { useJob, useStartAt } from "../hooks.js";
 import { navigate } from "../router.js";
 import { Alert, ConfirmDialog, LogViewer, PageHead, PanelHead, Progress, Spinner, StageTracker, StatusBadge, Tabs, useToast } from "../ui.jsx";
 
@@ -232,11 +232,12 @@ function DeckPanel({ job }) {
 }
 
 function DonePanel({ job, logs }) {
+  const playerRef = useStartAt();
   return (
     <div className="grid-2">
       <div className="stack">
         <section className="panel rise" aria-label="Video player" style={{ padding: 14 }}>
-          <video className="player" controls preload="metadata"
+          <video ref={playerRef} className="player" controls preload="metadata"
             poster={job.files?.["poster.jpg"] ? api.fileUrl(job.id, "poster.jpg") : undefined} src={api.fileUrl(job.id, "final.mp4")}>
             <track kind="captions" srcLang="en" label="English" src={api.fileUrl(job.id, "final.srt")} />
           </video>
@@ -261,6 +262,7 @@ function DonePanel({ job, logs }) {
           <dl className="facts" style={{ margin: 0 }}>
             <dt className="meta">Length</dt><dd style={{ margin: 0 }}>{duration(job.duration)}</dd>
             <dt className="meta">App</dt><dd style={{ margin: 0 }}><a href={job.url} target="_blank" rel="noreferrer">{host(job.url)}</a></dd>
+            <dt className="meta">Language</dt><dd style={{ margin: 0 }}>{LANGUAGE_NAMES[job.options?.language || "en"] || job.options?.language}</dd>
             <dt className="meta">Voice</dt><dd style={{ margin: 0 }}>{job.options?.voice}</dd>
             <dt className="meta">Created</dt><dd style={{ margin: 0 }}>{relativeTime(job.created)}</dd>
           </dl>
@@ -270,6 +272,8 @@ function DonePanel({ job, logs }) {
     </div>
   );
 }
+
+const LANGUAGE_NAMES = { en: "English (US)", "en-us": "English (US)", "en-gb": "English (UK)", "en-in": "English (Indian accent)", hi: "Hindi", fr: "French" };
 
 export default function JobPage({ id }) {
   const toast = useToast();

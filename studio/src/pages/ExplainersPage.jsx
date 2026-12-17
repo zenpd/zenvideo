@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Icon from "../icons.jsx";
 import { api } from "../api.js";
 import { duration as clock, relativeTime } from "../format.js";
+import { useStartAt } from "../hooks.js";
 import { navigate } from "../router.js";
 import { Alert, ConfirmDialog, Empty, Field, LogViewer, PageHead, PanelHead, Progress, Segmented, Spinner, Switch, useToast } from "../ui.jsx";
 
@@ -11,6 +12,7 @@ const STATE = {
   running: ["b-violet", "Making"],
   done: ["b-green", "Ready"],
   failed: ["b-red", "Failed"],
+  stopped: ["b-gray", "Stopped"],
 };
 
 function Status({ status }) {
@@ -27,9 +29,11 @@ const SWATCH = {
 };
 
 const LAYOUT_LABEL = { title: "Title", statement: "Statement", points: "Key points", stats: "Numbers", steps: "Steps",
-  compare: "Before / after", chart: "Chart", icons: "Icon grid", quote: "Quote", closing: "Closing" };
+  compare: "Before / after", chart: "Chart", icons: "Icon grid", quote: "Quote", closing: "Closing", flow: "Flow diagram",
+  hub: "Parts diagram", ladder: "Levels", chat: "Live chat demo", match: "Search diagram",
+  overload: "Outage diagram" };
 
-const STYLE_LABEL = { explainer: "Explainer", conversation: "Conversation", presenters: "Presenters", hitech: "Hi-tech" };
+const STYLE_LABEL = { explainer: "Explainer", conversation: "Conversation", presenters: "Presenters", hitech: "Hi-tech", hosted: "Topic explainer" };
 
 const words = (t) => (t.trim() ? t.trim().split(/\s+/).length : 0);
 
@@ -131,15 +135,20 @@ function ThemePicker({ themes, value, onChange, disabled }) {
 
 /** A small portrait of a cast preset, in its own colours (as drawn by explainer/web/office.js). */
 function Avatar({ p, size = 56 }) {
-  const long = ["long", "bob", "curly"].includes(p.hair_style);
+  const hs = p.hair_style;
+  const long = ["long", "bob", "curly", "afro"].includes(hs);
+  const scarf = hs === "hijab";
   return (
     <svg width={size} height={size} viewBox="0 0 100 100" aria-hidden="true" style={{ flex: "none" }}>
       <circle cx="50" cy="50" r="50" fill="var(--chip-blue)" />
-      {long && <path d={p.hair_style === "curly" ? "M18,52 a32,34 0 1,1 64,0 v10 h-64 Z" : "M20,50 C20,20 80,20 80,50 L82,82 L18,82 Z"} fill={p.hair} />}
-      <path d="M20,100 C20,78 34,72 50,72 C66,72 80,78 80,100 Z" fill={p.top} />
+      {long && <path d={hs === "afro" ? "M12,54 a38,38 0 1,1 76,0 v8 h-76 Z" : hs === "curly" ? "M18,52 a32,34 0 1,1 64,0 v10 h-64 Z" : "M20,50 C20,20 80,20 80,50 L82,82 L18,82 Z"} fill={p.hair} />}
+      {scarf && <path d="M24,52 C24,18 76,18 76,52 C76,72 66,84 50,84 C34,84 24,72 24,52 Z" fill={p.hair} />}
+      {hs === "bun" && <circle cx="50" cy="22" r="10" fill={p.hair} />}
+      <path d="M20,100 C20,78 34,72 50,72 C66,72 80,78 80,100 Z" fill={p.outfit === "blazer" ? p.top2 : p.top} />
       <ellipse cx="50" cy="48" rx="20" ry="23" fill={p.skin} />
-      {p.beard && <path d="M31,52 C32,68 42,72 50,72 C58,72 68,68 69,52 C64,62 58,64 50,64 C42,64 36,62 31,52 Z" fill={p.hair} />}
-      <path d={p.hair_style === "buzz" ? "M31,42 C31,26 69,26 69,42 C62,34 38,34 31,42 Z" : "M29,46 C27,24 73,22 71,44 C66,36 56,32 46,34 C38,36 32,40 29,46 Z"} fill={p.hair} />
+      {p.beard && <path d="M31,52 C32,68 42,72 50,72 C58,72 68,68 69,52 C64,62 58,64 50,64 C42,64 36,62 31,52 Z" fill={p.hair} opacity={p.beard === "stubble" ? 0.35 : 1} />}
+      {scarf ? <path d="M30,42 C32,26 68,26 70,42 C62,34 38,34 30,42 Z" fill={p.hair} />
+        : hs !== "bald" && <path d={hs === "buzz" ? "M31,42 C31,26 69,26 69,42 C62,34 38,34 31,42 Z" : "M29,46 C27,24 73,22 71,44 C66,36 56,32 46,34 C38,36 32,40 29,46 Z"} fill={p.hair} />}
       <circle cx="43" cy="49" r="2.6" fill="#1b1b24" /><circle cx="58" cy="49" r="2.6" fill="#1b1b24" />
       {p.glasses && <g fill="none" stroke="#1f2937" strokeWidth="2"><rect x="36" y="44" width="13" height="10" rx="3" /><rect x="52" y="44" width="13" height="10" rx="3" /></g>}
       <path d="M44,60 Q50,64 56,60" fill="none" stroke="#7a3a2a" strokeWidth="2" strokeLinecap="round" />
@@ -153,7 +162,7 @@ function StylePicker({ styles, value, onChange, disabled }) {
       {styles.map((s) => (
         <button key={s.id} type="button" role="radio" aria-checked={value === s.id} disabled={disabled} className="ex-style"
           onClick={() => onChange(s.id)}>
-          <Icon name={{ conversation: "user", presenters: "presentation", hitech: "wand" }[s.id] || "sparkles"} size={22} />
+          <Icon name={{ conversation: "user", presenters: "presentation", hitech: "wand", hosted: "video" }[s.id] || "sparkles"} size={22} />
           <span><strong>{s.label}</strong><span className="meta">{s.hint}</span></span>
         </button>
       ))}
@@ -222,10 +231,12 @@ function LogoField({ logo, current, onChange, disabled }) {
 
 function LookFields({ options, look, set, disabled, showScript = true, logo, setLogo, currentLogo }) {
   const presenters = look.style === "presenters";
-  const talk = look.style === "conversation" || presenters;
+  const hosted = look.style === "hosted";
+  const talk = look.style === "conversation" || presenters || hosted;
   const setStyle = (style) => set({ style, voices: ["", ""],
-    cast: style === "presenters" ? options.default_studio : style === "conversation" ? options.default_cast : look.cast,
-    seconds: style === "presenters" && look.seconds > 90 ? 85 : look.seconds });
+    cast: style === "presenters" ? options.default_studio : style === "conversation" ? options.default_cast
+      : style === "hosted" ? options.default_hosted || look.cast : look.cast,
+    seconds: style === "presenters" && look.seconds > 90 ? 85 : style === "hosted" && look.seconds < 150 ? 180 : look.seconds });
   return (
     <div className="stack" style={{ gap: 20 }}>
       {options.styles.length > 1 && <Field label="Style">
@@ -233,6 +244,7 @@ function LookFields({ options, look, set, disabled, showScript = true, logo, set
       </Field>}
       {talk && <Field label={presenters ? "The two presenters" : "The two people"}
         hint={presenters ? "They stand in a studio and present to camera, taking turns; a display between them shows the key points."
+          : hosted ? "They open the topic in their room; the wall screen then grows into a full-screen explainer while they talk it through, and shrinks back for their conclusion."
           : "They talk at a desk in an office; a wall screen between them shows the key points."}>
         <CastPicker options={options} look={look} set={set} disabled={disabled} />
       </Field>}
@@ -254,9 +266,11 @@ function LookFields({ options, look, set, disabled, showScript = true, logo, set
             {options.voices.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}
           </select>
         </Field>}
-        {talk && <Field label={`${presenters ? "Video length" : "Conversation length"} · ${presenters ? "under" : "about"} ${clock(look.seconds)}`} htmlFor="ex-seconds"
-          hint={presenters ? "A hard limit: the AI condenses your script to fit, keeping its facts." : "The AI writes the dialogue to about this length, keeping your facts."}>
-          <input id="ex-seconds" type="range" min={45} max={presenters ? 180 : 300} step={5} value={look.seconds} disabled={disabled}
+        {talk && <Field label={`${presenters || hosted ? "Video length" : "Conversation length"} · ${presenters ? "under" : "about"} ${clock(look.seconds)}`} htmlFor="ex-seconds"
+          hint={presenters ? "A hard limit: the AI condenses your script to fit, keeping its facts."
+            : hosted ? "About 10 seconds in the room, the full-screen explainer, then 10-15 seconds back in the room. The AI fits it to this length, keeping your facts."
+            : "The AI writes the dialogue to about this length, keeping your facts."}>
+          <input id="ex-seconds" type="range" min={hosted ? 90 : 45} max={presenters ? 180 : 300} step={5} value={look.seconds} disabled={disabled}
             onChange={(e) => set({ seconds: +e.target.value })} />
         </Field>}
         <Field label={`Speaking speed · ${look.speed.toFixed(2)}x`} htmlFor="ex-speed">
@@ -279,13 +293,19 @@ function LookFields({ options, look, set, disabled, showScript = true, logo, set
         <div className="field" style={{ alignSelf: "end" }}>
           <Switch label="Background music" checked={look.music} onChange={(music) => set({ music })} disabled={disabled} />
         </div>
+        {(look.style === "conversation" || hosted) && <div className="field">
+          <Switch label="Quiz for the viewer" checked={look.quiz} onChange={(quiz) => set({ quiz })} disabled={disabled} />
+          <span className="hint">{look.quiz
+            ? `${look.seconds >= 150 ? "Three" : "Two"} quick questions between the topic's parts: four options, 5 seconds to think, then the answer. Adds about ${look.seconds >= 150 ? 45 : 30} seconds.`
+            : "Off: no questions. Turn on to ask the viewer 2-3 simple questions along the way."}</span>
+        </div>}
       </div>
     </div>
   );
 }
 
 const DEFAULT_LOOK = { style: "conversation", cast: ["emily", "oliver"], voices: ["", ""], brand_name: "", theme: "midnight", voice: "af_sky", speed: 1,
-  mode: "as_written", seconds: 120, captions: "soft", music: true };
+  mode: "as_written", seconds: 120, captions: "soft", music: true, quiz: false };
 const LOOK_KEYS = Object.keys(DEFAULT_LOOK);
 const lookOf = (v) => Object.fromEntries(LOOK_KEYS.map((k) => [k, v[k] ?? DEFAULT_LOOK[k]]));
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -359,7 +379,7 @@ export function NewExplainerPage() {
         <section className="panel deck-bar" aria-label="Make the video">
           <div className="deck-bar-main">
             <div className="grow" style={{ minWidth: 220 }}>
-              <span className="meta">{{ conversation: "Conversation in an office", presenters: "Presenters in a branded studio" }[look.style] || "Animated explainer"}</span>
+              <span className="meta">{{ conversation: "Conversation in an office", presenters: "Presenters in a branded studio", hosted: "Topic explainer: the room, then full screen" }[look.style] || "Animated explainer"}</span>
               <h2 className="section-title">{title.trim() || "Your video"}</h2>
             </div>
             <span className="meta" style={{ maxWidth: 380 }}>
@@ -385,14 +405,17 @@ export function ExplainerPage({ id }) {
   const [look, setLook] = useState(null);
   const [logo, setLogo] = useState("");
   const [starting, setStarting] = useState(false);
+  const [stopping, setStopping] = useState(false);
   const [confirm, setConfirm] = useState(false);
-  const playerRef = useRef(null);
+  const playerRef = useStartAt();
   const status = useRef(null);
   useEffect(() => {
     if (!video) return;
     if (!look) setLook(lookOf(video));
     if (status.current === "running" && video.status === "done") toast("Your animated video is ready", "success");
     if (status.current === "running" && video.status === "failed") toast("The video couldn't be made", "error");
+    if (status.current === "running" && video.status === "stopped") toast("Stopped");
+    if (video.status !== "running") setStopping(false);
     status.current = video.status;
   }, [video]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -418,6 +441,16 @@ export function ExplainerPage({ id }) {
       setStarting(false);
     }
   };
+  const stop = async () => {
+    setStopping(true);
+    try {
+      await api.stopExplainer(video.id);
+      await refresh();
+    } catch (e) {
+      setStopping(false);
+      toast(e.message, "error");
+    }
+  };
   const remove = async () => {
     setConfirm(false);
     try {
@@ -437,8 +470,8 @@ export function ExplainerPage({ id }) {
   const v = encodeURIComponent(video.built || "");
   const file = (name) => api.explainerFileUrl(video.id, name);
   const stage = video.stage ? video.stage : video.progress > 0 ? `Animating · ${Math.round(video.progress * 100)}%`
-    : video.style === "conversation" ? "Writing the conversation and voicing it" : "Planning scenes and voicing them";
-  const isTalk = ["conversation", "presenters"].includes(video.style);
+    : video.style === "conversation" || video.style === "hosted" ? "Writing the script and voicing it" : "Planning scenes and voicing them";
+  const isTalk = ["conversation", "presenters", "hosted"].includes(video.style);
 
   return (
     <>
@@ -452,11 +485,21 @@ export function ExplainerPage({ id }) {
         </>}
         actions={<>
           {video.files?.["final.mp4"] && <a className="btn btn-primary" href={file("final.mp4") + "?download=1"}><Icon name="download" size={18} />Download MP4</a>}
+          {video.status === "running" && (
+            <button type="button" className="btn" disabled={stopping || video.stage === "Stopping"} onClick={stop}>
+              <Icon name="stop" size={18} />{stopping || video.stage === "Stopping" ? "Stopping…" : "Stop"}
+            </button>
+          )}
           <button type="button" className="btn btn-danger" disabled={running} onClick={() => setConfirm(true)}><Icon name="trash" size={18} />Delete</button>
         </>}
       />
       <div className="stack">
         {video.status === "failed" && <Alert intent="error" title="The video couldn't be made">{video.error}</Alert>}
+        {video.status === "stopped" && (
+          <Alert intent="info" title="Stopped">
+            You stopped this video before it was finished.{video.files?.["final.mp4"] ? " The last finished version is below." : ""} Make it again when you're ready.
+          </Alert>
+        )}
         <section className="panel rise" aria-label="Video">
           {running ? (
             <div className="stack" style={{ gap: 12, padding: "40px 8px" }}>
@@ -480,7 +523,7 @@ export function ExplainerPage({ id }) {
         {video.scenes?.length > 0 && (
           <section className="panel rise" aria-labelledby="ex-scenes-title">
             <PanelHead icon="list" tone="violet" title={<span id="ex-scenes-title">{isTalk ? "Script" : "Scenes"}</span>}
-              subtitle={isTalk ? "Who says what, and what the wall screen shows. Click a line to play from there."
+              subtitle={isTalk ? (video.style === "hosted" ? "Who says what, in the room and over the full-screen explainer. Click a line to play from there." : "Who says what, and what the wall screen shows. Click a line to play from there.")
                 : "What each scene shows, and the words said over it. Click a scene to play from there."} />
             <ol className="ex-scenes">
               {video.scenes.map((s, i) => (

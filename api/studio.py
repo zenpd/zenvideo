@@ -29,13 +29,16 @@ from sse_starlette.sse import EventSourceResponse
 from demo import media
 from demo.draft import DraftError, azure_config, draft_script, scan_app
 from demo.script import ScriptError, load
+from demo.text import LANGS
 from demo.tts import timing_available, whisper_model_path
 
 ROOT = Path(__file__).resolve().parent.parent
 JOBS_DIR = ROOT / "build" / "studio"
 MUSIC_DIR = ROOT / "music"
 STAGES = ["script", "review", "narration", "recording", "render", "check"]
-FILES = {"final.mp4": "en/final.mp4", "final.srt": "en/final.srt", "poster.jpg": "poster.jpg", "demo.yaml": "demo.yaml"}
+FILES = {"final.mp4": "{lang}/final.mp4", "final.srt": "{lang}/final.srt", "poster.jpg": "poster.jpg", "demo.yaml": "demo.yaml"}
+# The narration languages offered in the studio (demo.text.LANGS has aliases too), in menu order.
+STUDIO_LANGS = ["en", "en-gb", "en-in", "hi", "fr"]
 # Pitch decks made inside a video job before decks became the PPT skill's (ppt/); still downloadable.
 LEGACY_DECK = re.compile(r"deck(-[a-z-]+)?\.pptx")
 
@@ -110,14 +113,23 @@ _voices: list[dict] | None = None
 
 
 def _voice_list() -> list[dict]:
+    """Every installed voice of a studio language: English (US, UK), Hindi, French."""
     global _voices
     if _voices is None:
-        from demo.tts import _get_kokoro
-        accents = {"a": "US", "b": "UK"}
-        _voices = [{"id": v, "label": f"{v.split('_', 1)[1].title()} ({accents.get(v[0], v[0])}, "
-                                      f"{'female' if v[1:2] == 'f' else 'male'})"}
-                   for v in sorted(_get_kokoro().get_voices()) if "_" in v]
+        from demo.tts import all_voices
+        accents = {"a": "US", "b": "UK", "h": "Indian", "f": "French"}
+        _voices = [{"id": v, "accent": v[0], "label": f"{v.split('_', 1)[1].title()} ({accents[v[0]]}, "
+                                                     f"{'female' if v[1:2] == 'f' else 'male'})"}
+                   for v in all_voices() if "_" in v and v[0] in accents]
     return _voices
+
+
+def _job_lang(job: dict) -> str:
+    return (job.get("options") or {}).get("language") or "en"
+
+
+def _file_path(job: dict, name: str) -> Path:
+    return _dir(job["id"]) / FILES[name].format(lang=_job_lang(job))
 
 
 def _summary(job_id: str) -> dict:
@@ -143,7 +155,7 @@ def _summary(job_id: str) -> dict:
 
 
 def _poster(job_id: str) -> None:
-    video = _dir(job_id) / "en" / "final.mp4"
+    video = _file_path(_jobs[job_id], "final.mp4")
     dur = media.duration(video)
     media.run_ffmpeg(["-ss", f"{min(dur * 0.3, dur - 1):.2f}", "-i", video, "-frames:v", "1", "-vf", "scale=640:-2",
                       "-q:v", "3", _dir(job_id) / "poster.jpg"])
@@ -222,6 +234,7 @@ class NewJob(BaseModel):
     url: str
     transcript: str = Field(min_length=20)
     title: str = ""
+    language: str = "en"
     voice: str = "af_sky"
     speed: float = Field(1.1, ge=0.5, le=2.0)
     music: str = ""
@@ -266,6 +279,7 @@ def put_settings(body: SettingsBody):
 def options():
     return {
         "voices": _voice_list(),
+        "languages": [{"id": c, "label": LANGS[c]["name"], "voices": LANGS[c]["voices"]} for c in STUDIO_LANGS],
         "music": [{"id": p.name, "label": p.stem.replace("-", " ").replace("_", " ").title()}
                   for p in sorted(MUSIC_DIR.glob("*.mp3"))],
         "azure_configured": azure_config() is not None,
@@ -298,6 +312,10 @@ def create_job(body: NewJob):
     url = body.url.strip()
     if not re.match(r"^https?://", url):
         raise HTTPException(422, "The app URL must start with http:// or https://")
+    if body.language not in STUDIO_LANGS:
+        raise HTTPException(422, f"Unknown language {body.language!r}")
+    if body.voice[:1] not in LANGS[body.language]["voices"]:
+        raise HTTPException(422, f"The voice {body.voice!r} does not speak {LANGS[body.language]['name']}")
     job_id = datetime.datetime.now().strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:4]
     _dir(job_id).mkdir(parents=True)
     (_dir(job_id) / "transcript.txt").write_text(body.transcript, encoding="utf-8")
@@ -335,7 +353,7 @@ def get_job(job_id: str):
     path = _dir(job_id) / "demo.yaml"
     job["script"] = path.read_text(encoding="utf-8") if path.exists() else None
     job["summary"] = _summary(job_id)
-    job["files"] = {name: (_dir(job_id) / rel).exists() for name, rel in FILES.items()}
+    job["files"] = {name: _file_path(job, name).exists() for name in FILES}
     job["legacy_decks"] = sorted(f.name for f in (_dir(job_id) / "en").glob("deck*.pptx") if LEGACY_DECK.fullmatch(f.name))
     if job["status"] in ("review", "failed", "queued") or not job.get("recording_mode"):
         job["recording_mode"] = _settings()["recording_mode"]   # what the next take will use
@@ -440,7 +458,7 @@ def job_file(job_id: str, name: str):
     _get(job_id)
     if name not in FILES and not LEGACY_DECK.fullmatch(name):
         raise HTTPException(404, "Unknown file")
-    path = _dir(job_id) / FILES.get(name, f"en/{name}")
+    path = _file_path(_get(job_id), name) if name in FILES else _dir(job_id) / "en" / name
     if not path.exists():
         raise HTTPException(404, "Not generated yet")
     return FileResponse(path, filename=None if name == "poster.jpg" else f"{job_id}-{name}")

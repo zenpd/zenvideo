@@ -22,6 +22,7 @@ from PIL import Image
 
 from demo import effects, media, retime
 from demo.script import ISO639_2, Demo
+from demo.text import LANGS, unspell
 
 INTRO_S = 2.4
 OUTRO_S = 2.6
@@ -76,13 +77,13 @@ def build_cues(words: dict, segments: list[dict], trim_start: float) -> list[dic
     cues: list[dict] = []
     for s in segments:
         offset = s["start"] - trim_start
-        seg_words = [{"word": w["word"], "start": w["start"] + offset, "end": w["end"] + offset}
-                     for w in by_index[s["index"]]]
+        seg_words = [{"word": unspell(w["word"]), "start": w["start"] + offset, "end": w["end"] + offset}
+                     for w in by_index[s["index"]]]            # "I-C-I-C-I" is spoken; "ICICI" is shown
         cur: list[dict] = []
         for w in seg_words:
             text_len = len(" ".join(x["word"] for x in cur + [w]))
             cur_len = len(" ".join(x["word"] for x in cur))
-            sentence_break = cur and cur[-1]["word"][-1] in ".?!" and cur_len >= 15
+            sentence_break = cur and cur[-1]["word"][-1] in ".?!।" and cur_len >= 15
             clause_break = cur and cur[-1]["word"][-1] in ",;:" and cur_len >= SUB_MAX_CHARS * 0.6
             pause = cur and w["start"] - cur[-1]["end"] > 0.8
             if cur and (text_len > SUB_MAX_CHARS or sentence_break or clause_break or pause):
@@ -122,7 +123,7 @@ def write_srt(cues: list[dict], path: Path) -> None:
     path.write_text("\n".join(lines), encoding="utf-8")
 
 
-def write_ass(cues: list[dict], path: Path, width: int, height: int, highlight: bool) -> None:
+def write_ass(cues: list[dict], path: Path, width: int, height: int, highlight: bool, font: str = "Segoe UI") -> None:
     font_size = round(height * 0.043)
     header = f"""[Script Info]
 ScriptType: v4.00+
@@ -133,8 +134,8 @@ ScaledBorderAndShadow: yes
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Box,Segoe UI,{font_size},&HFF000000,&HFF000000,&H48101418,&H48101418,1,0,0,0,100,100,0,0,3,{round(font_size * 0.3)},0,2,120,120,{round(height * 0.06)},1
-Style: Text,Segoe UI,{font_size},&H00FFFFFF,&H00FFFFFF,&HFF000000,&HFF000000,1,0,0,0,100,100,0,0,1,0,0,2,120,120,{round(height * 0.06)},1
+Style: Box,{font},{font_size},&HFF000000,&HFF000000,&H48101418,&H48101418,1,0,0,0,100,100,0,0,3,{round(font_size * 0.3)},0,2,120,120,{round(height * 0.06)},1
+Style: Text,{font},{font_size},&H00FFFFFF,&H00FFFFFF,&HFF000000,&HFF000000,1,0,0,0,100,100,0,0,1,0,0,2,120,120,{round(height * 0.06)},1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
@@ -224,7 +225,7 @@ def run_render(demo: Demo, lang: str, log=print, progress=None) -> None:
     sf.write(out_dir / "narration.wav", narration, media.SAMPLE_RATE, subtype="PCM_16")
     cues = build_cues(words, segs, 0.0)
     write_srt(cues, out_dir / "final.srt")
-    write_ass(cues, out_dir / "final.ass", out_w, out_h, demo.subtitles.get("highlight", True))
+    write_ass(cues, out_dir / "final.ass", out_w, out_h, demo.subtitles.get("highlight", True), LANGS[lang]["font"])
 
     # Events in content time (the camera works on the content timeline, before the intro offset).
     content_events = []
@@ -239,8 +240,9 @@ def run_render(demo: Demo, lang: str, log=print, progress=None) -> None:
               and e.get("ripple", True) is not False]
     comp = effects.Compositor(out_w, out_h, src_w, src_h, style)
     date = datetime.date.today().strftime("%B %Y")
-    intro = effects.card(out_w, out_h, style, demo.title, style["intro_subtitle"], date)
-    outro = effects.card(out_w, out_h, style, demo.title, style["outro_subtitle"], "")
+    in_lang = lambda v: v.get(lang, "") if isinstance(v, dict) else v  # noqa: E731 - {hi: ..., fr: ...} or one text
+    intro = effects.card(out_w, out_h, style, demo.title, in_lang(style["intro_subtitle"]), date)
+    outro = effects.card(out_w, out_h, style, demo.title, in_lang(style["outro_subtitle"]), "")
     blank = effects.card(out_w, out_h, style, "", "", "")
 
     # With no narration there are no cues: an empty .srt/.ass makes ffmpeg exit at once, so leave subtitles out.

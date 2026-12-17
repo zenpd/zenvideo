@@ -113,7 +113,7 @@ def _esc(s: str) -> str:
 def render(work_dir: Path, timeline: dict, theme: str = "midnight", log=print, progress=None, captions: str = "soft",
            music: bool = True, logo: Path | None = None, brand: dict | None = None, brand_name: str = "") -> Path:
     """final.mp4 (and final.srt, poster.jpg) through HyperFrames."""
-    plain.mix_audio(work_dir, timeline["duration"], music)
+    plain.mix_audio(work_dir, timeline["duration"], music, timeline)
     logo_url = "data:image/png;base64," + base64.b64encode(logo.read_bytes()).decode() if logo and logo.exists() else None
     project = write_project(work_dir, timeline, theme, logo_url, brand, brand_name)
     raw = work_dir / "hf_render.mp4"

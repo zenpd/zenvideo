@@ -342,6 +342,17 @@ class Recorder:
             loc = p.locator(t.css)
         return loc.filter(visible=True)
 
+    def _by_shown_text(self, t: Target, fresh: bool = False) -> Locator:
+        """Elements of the target's role whose visible text is exactly its name. A button's accessible name can differ
+        from the text people see - an icon's alt text or a hidden label is part of it ("home icon Home") - so the
+        name the script gives, taken from the screen, finds it by its text when the accessible name doesn't."""
+        role = ROLE_ALIASES.get(t.role.lower(), t.role)
+        pattern = re.compile(r"^\s*" + re.escape(t.name) + r"\s*$", re.I)
+        loc = self.page.get_by_role(role).filter(visible=True).filter(has_text=pattern)
+        if t.nth == "last":
+            loc = loc.and_(self.page.locator(":not([data-zv-used])" + (":not([data-zv-old])" if fresh else "")))
+        return loc
+
     def _closest_label(self, t: Target) -> str | None:
         """Best visible label of the same role for a name that doesn't match exactly (e.g. 'Receive the goods' vs
         'Receive goods'): every meaningful word of the shorter label must appear in the longer one."""
@@ -411,6 +422,7 @@ class Recorder:
         deadline = now() + timeout
         fuzzy_after = now() + min(4.0, timeout / 2)
         field_alt = ROLE_ALIASES.get((t.role or "").lower(), t.role) in TEXT_FIELD_ROLES
+        shown_text = True
         warned = False
         while True:
             n = loc.count()
@@ -427,6 +439,13 @@ class Recorder:
                     el = loc.nth(idx)
                     if not need_enabled or el.is_enabled():
                         return el
+            elif shown_text and t.role and t.name and self._by_shown_text(t, fresh).count():
+                # the name is the button's text but not its accessible name (an icon's alt text is part of that):
+                # as exact a match as the name, so it is used at once, without the fuzzy search's wait
+                shown_text = False
+                self.log(f"      {where}: '{t.name}' found by the text it shows")
+                loc = self._by_shown_text(t, fresh)
+                continue
             elif fuzzy_after and now() > fuzzy_after:
                 fuzzy_after = None
                 label = self._closest_label(t)
@@ -434,6 +453,8 @@ class Recorder:
                     self.log(f"      {where}: no exact '{t.name}' - using the closest label '{label}'")
                     t = Target(role=t.role, name=label, exact=True, nth=t.nth)
                     loc = self._base(t, fresh)
+                    if not loc.count():     # the label is the text shown, not the accessible name: find it by its text
+                        loc = self._by_shown_text(t, fresh)
                     continue
                 fuzzy_after = now() + 2.0
             if field_alt and n == 0 and now() - t_start > min(4.0, timeout / 2):
@@ -704,7 +725,10 @@ class Recorder:
         else:
             x, y = self.page.evaluate("() => [innerWidth / 2, innerHeight / 2]")
         dy = float(a.params["by"])
-        duration = max(float(a.params.get("duration", 0)), abs(dy) / SCROLL_PX_PER_S, self.duration_override or 0)
+        if "duration" in a.params:      # the script's own pace, up to 3x the default (as scroll_to): a long jump stays quick
+            duration = max(float(a.params["duration"]), abs(dy) / (SCROLL_PX_PER_S * 3), self.duration_override or 0)
+        else:
+            duration = max(abs(dy) / SCROLL_PX_PER_S, self.duration_override or 0)
         self._wheel(dy, duration, x, y)
 
     def _do_scroll_to(self, a: Action, timeout: float, where: str) -> None:
@@ -994,11 +1018,11 @@ def run_record(demo: Demo, lang: str, log=print, progress=None) -> None:
                             if budget > 0:
                                 rec.duration_override = min(budget * 0.85 / scrolls, 20.0)
                         if a.until_word:
-                            w0 = words[seg.index][find_phrase(toks, a.at_word[lang])]["start"]
-                            w1 = words[seg.index][find_phrase(toks, a.until_word[lang])]["start"]
+                            w0 = words[seg.index][find_phrase(toks, a.at_word[lang], lang)]["start"]
+                            w1 = words[seg.index][find_phrase(toks, a.until_word[lang], lang)]["start"]
                             rec.duration_override = max(0.3, w1 - w0)
                         if a.at_word:
-                            word = words[seg.index][find_phrase(toks, a.at_word[lang])]
+                            word = words[seg.index][find_phrase(toks, a.at_word[lang], lang)]
                             fire = start + word["start"] - rec.lead_time(a)
                             lateness = now() - fire
                             if lateness > 0.1:
@@ -1066,6 +1090,9 @@ def finalize(out_dir: Path, log=print) -> None:
     clock = _fit_clock([tuple(f) for f in rec["flashes"]], runs, fps)
     span = rec["flashes"][1][0] - rec["flashes"][0][0]
     allowed = 0.002 + (1.5 / fps) / span  # frame quantization at the flashes dominates on short takes
+    # DEMO_MAX_DRIFT (e.g. 0.005) accepts a take from a busy computer whose encoder ran a little slow: the clock fit
+    # corrects a steady drift, so check the frames against the voice before using it
+    allowed = max(allowed, float(os.environ.get("DEMO_MAX_DRIFT") or 0))
     if abs(clock["b"] - 1) > allowed:
         raise CaptureError(f"capture clock drifted {abs(clock['b'] - 1) * 100:.2f}% (allowed {allowed * 100:.2f}%) "
                            f"- the encoder could not keep up")

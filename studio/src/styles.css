@@ -652,3 +652,16 @@ details.disclosure[open] > summary svg { transform: rotate(90deg); }
 .ex-logo { display: flex; align-items: center; gap: var(--s3); flex-wrap: wrap; }
 .ex-logo-box { width: 200px; height: 64px; border-radius: 10px; border: 1px dashed var(--border); background: #fff; display: grid; place-items: center; padding: 8px; }
 .ex-logo-box img { max-width: 100%; max-height: 100%; display: block; }
+
+/* Search inside videos */
+.search-result { display: grid; grid-template-columns: minmax(0, 420px) minmax(0, 1fr); gap: 20px; align-items: stretch; padding: 16px; }
+.search-clip { border-radius: 10px; }
+.search-text { margin: 0; font-size: 14px; line-height: 1.55; color: var(--muted, inherit); }
+mark.hit { background: color-mix(in srgb, var(--yellow, #facc15) 45%, transparent); color: inherit; border-radius: 3px; padding: 0 2px; }
+@media (max-width: 760px) { .search-result { grid-template-columns: 1fr; } }
+.search-status { display: flex; align-items: center; gap: 10px; min-height: 24px; margin-bottom: 10px; font-size: 14px; color: var(--text-2, inherit); }
+.spinner.sm { width: 16px; height: 16px; border-width: 2px; }
+.btn .spinner.sm { border-color: rgba(255, 255, 255, 0.35); border-top-color: #fff; }
+.search-topic { margin: 0; font-weight: 600; } .search-topic .meta { font-weight: 500; text-transform: uppercase; letter-spacing: 0.04em; font-size: 12px; margin-right: 6px; }
+.search-about { margin: 0; font-size: 17px; font-weight: 500; line-height: 1.5; color: var(--text); }
+.search-label { display: block; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 2px; }

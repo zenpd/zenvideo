@@ -3,13 +3,15 @@ Post-production effects, all computed from the event log (never hand-timed):
 auto-zoom camera, click ripples, framed layout, intro/outro cards.
 """
 
+import html
+import io
 import math
 import os
 from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont, features
 
 FONT_DIR = Path(os.environ.get("WINDIR", r"C:\Windows")) / "Fonts"
 ZOOM_EASE_S = 0.7
@@ -191,17 +193,47 @@ def ripples_at(clicks: list[dict], t: float) -> list[tuple[float, float, float]]
     return out
 
 
+def _needs_shaping(text: str) -> bool:
+    """Text in a script whose letters change shape and order when joined (Hindi and other Indic scripts, Arabic):
+    Pillow draws it correctly only with the raqm library, which the Windows wheels don't include."""
+    return any(ord(c) >= 0x0590 for c in text) and not features.check("raqm")
+
+
+def _browser_text(text: str, size: int, bold: bool, fill: tuple) -> Image.Image:
+    """The text drawn by Chromium (already installed for recording), which shapes every script; transparent around."""
+    from playwright.sync_api import sync_playwright
+    page_html = (f'<body style="margin:0;background:transparent"><span id="t" style="display:inline-block;padding:0 6px;'
+                 f"white-space:nowrap;font:{700 if bold else 400} {size}px 'Nirmala UI','Segoe UI',sans-serif;"
+                 f'color:rgb{tuple(fill)}">{html.escape(text)}</span></body>')
+    with sync_playwright() as p:
+        browser = p.chromium.launch(headless=True)
+        try:
+            page = browser.new_page(viewport={"width": 3840, "height": size * 3})
+            page.set_content(page_html)
+            png = page.locator("#t").screenshot(omit_background=True)
+        finally:
+            browser.close()
+    return Image.open(io.BytesIO(png)).convert("RGBA")
+
+
 def card(out_w: int, out_h: int, style: dict, title: str, subtitle: str, small: str) -> Image.Image:
     top, bottom = (_hex(c) for c in style["background"])
     img = _gradient(out_w, out_h, top, bottom)
     d = ImageDraw.Draw(img)
     s = out_h / 1080
-    f_title, f_sub, f_small = _font(round(76 * s), True), _font(round(38 * s)), _font(round(26 * s))
     cx, cy = out_w / 2, out_h / 2
+
+    def put(text: str, size: int, bold: bool, fill: tuple, y: float) -> None:
+        if _needs_shaping(text):
+            im = _browser_text(text, size, bold, fill)
+            img.paste(im, (round(cx - im.width / 2), round(y - im.height / 2)), im)
+        else:
+            d.text((cx, y), text, font=_font(size, bold), fill=fill, anchor="mm")
+
     d.rounded_rectangle((cx - 60 * s, cy - 150 * s, cx + 60 * s, cy - 138 * s), radius=6 * s, fill=ACCENT)
-    d.text((cx, cy - 60 * s), title, font=f_title, fill=(255, 255, 255), anchor="mm")
+    put(title, round(76 * s), True, (255, 255, 255), cy - 60 * s)
     if subtitle:
-        d.text((cx, cy + 30 * s), subtitle, font=f_sub, fill=(199, 210, 254), anchor="mm")
+        put(subtitle, round(38 * s), False, (199, 210, 254), cy + 30 * s)
     if small:
-        d.text((cx, cy + 110 * s), small, font=f_small, fill=(148, 163, 184), anchor="mm")
+        put(small, round(26 * s), False, (148, 163, 184), cy + 110 * s)
     return img

@@ -8,11 +8,52 @@ drawing itself, so you can redraw anything as long as the names stay.
 A new person needs a `<id>.svg` here and an entry in `CAST` (name, voice, and the colours for the studio's cast
 picker). If a cast member has no drawing, the default cast's drawing for that side is used.
 
+There are 20 people: the first four (Emily, Oliver, Charlotte, Harry) and the 16 picked from the character options
+page (Priya, Arjun, Aisha, Kwame, Mei, David, Sophie, Zara, Rohan, Margaret, Tom, Grace, Sam, Ananya, Leo,
+Hannah). Their voices are the four British Kokoro voices installed (bf_emma, bf_isabella, bm_george, bm_lewis).
+
+## The seated pair traced from a picture
+
+`ethan.svg` and `maya.svg` are a different kind (`"scene": True` in `CAST`). They are cut-out puppets traced from one
+picture by the project in `build/Characters.zip` (`build_puppet.py`), and are used exactly as drawn. Each keeps the
+picture's own coordinates (2x of 1024 x 576): Ethan is on the left, facing right, and Maya is on the right, facing left.
+So they only work as this pair.
+
+The player seats them in the studio room from `build/Room.zip`: armchairs, a coffee table, and the big wall screen
+for the slides between them. The room also has thought bubbles before a "think" line, gentle camera moves, and
+subtitles. The player places each drawing at 0.66 and finds its parts by id after the drawing's own prefix (`e1_`,
+`m1_`):
+
+| id | What the player does |
+|---|---|
+| `<prefix>all` | The whole person, moved from the seat: a slow breath, and a lean towards the other person while talking. |
+| `<prefix>torso` | The body, with what sits behind the moving parts painted in. It never moves. |
+| `<prefix>head` (about `pivot_head`) | Turns, tilts and nods: on phrase ends while talking, and now and then while listening. |
+| `<prefix>forearm_L`, `forearm_R` (Ethan, about their pivots) | Turned for the line's gesture. |
+| `<prefix>hands` (Maya, about `pivot_hands`) | Lifted and tilted for the line's gesture. |
+| `<prefix>mouth_rest` ... `mouth_smile` | Every shape is the picture's own smile scaled like a jaw. The player shows `mouth_rest` and glides its scale between the shapes' scales, with the smile while listening. |
+| `<prefix>eyes_open`, `eyes_closed`, `eye_L/R`, `pupil_L/R`, `brow_L/R` | Blinks, small glances, and brows raised for questions. |
+
+Every part stays inside the safe ranges in the project's README. Past those, the painted-in areas behind a part
+would show.
+
+They look in their twenties, so they have young voices: Maya `af_bella`, Ethan `am_puck`. `am_puck` comes from
+Kokoro v1.0 (`models/kokoro-v1.0/`, the free model files from the kokoro-onnx releases), which `demo/tts.py` uses for
+the voices the main model does not have; the British voices and `am_michael` sound older.
+
+They also host the topic explainer (style `hosted`, `explainer/hosted.py`): about 10 seconds in the room, then the
+wall screen grows into the full-screen explainer (`explainer/web/player.js`, shown in the room's page) while they
+explain in voice-over, and for the last 10-15 seconds it shrinks back onto the wall for their conclusion. While the
+screen fills the frame, the room is not drawn, so those frames render quickly.
+
 ## The frame
 
 Draw the person seated, in a three-quarter view **facing right** (+x), in the 600 x 860 page. The person on the right
-of the office is mirrored automatically. Keep the current proportions: the head around x 226-378, y 194-394, the
-shoulders at y about 462, the desk edge crossing at about y 650. Copy an existing file to start.
+of the office is mirrored automatically. Keep the current proportions: the face around x 226-396, y 190-426 (hair
+above it), the shoulders at y about 462, the desk edge crossing at about y 650. Copy an existing file to start.
+
+The style: flat colour with soft shading (gradients, a few translucent shadow shapes, one blur filter on the cheek
+shadows), no black outlines. The arms may use gradients and filters from the drawing's main `defs` too.
 
 ## Named parts
 

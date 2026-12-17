@@ -33,6 +33,7 @@ def main() -> int:
     ap.add_argument("--seconds", type=int, default=120, help="target length (tighten, or a conversation)")
     ap.add_argument("--captions", default="soft", choices=["soft", "burned", "none"])
     ap.add_argument("--no-music", action="store_true")
+    ap.add_argument("--quiz", action="store_true", help="conversation, hosted: 2-3 quick questions for the viewer")
     ap.add_argument("--replan", action="store_true", help="plan the scenes or dialogue again (costs tokens)")
     ap.add_argument("--out", help="work folder (default build/explainers/<narration file name>)")
     a = ap.parse_args()
@@ -45,7 +46,7 @@ def main() -> int:
            "error": None, "progress": 0, "stage": "Writing the script", "style": a.style, "cast": a.cast or [],
            "voices": a.voices or ["", ""], "theme": a.theme, "voice": a.voice, "speed": a.speed,
            "mode": "tighten" if a.tighten else "as_written", "seconds": a.seconds, "captions": a.captions,
-           "music": not a.no_music, "brand_name": a.brand, "source": "command line"}
+           "music": not a.no_music, "brand_name": a.brand, "quiz": a.quiz, "source": "command line"}
     (out / "job.log").write_text("", encoding="utf-8")
     saved = [0.0]
 
@@ -74,7 +75,7 @@ def main() -> int:
                                 "tighten" if a.tighten else "as_written", a.seconds, a.captions, not a.no_music,
                                 a.replan, style=a.style, cast=tuple(a.cast) if a.cast else None,
                                 voices=tuple(a.voices or ()), logo=Path(a.logo) if a.logo else None,
-                                brand_name=a.brand, log=log, progress=progress)
+                                brand_name=a.brand, quiz=a.quiz, log=log, progress=progress)
     except Exception as e:  # noqa: BLE001 - recorded for the studio, then shown here
         log(f"ERROR: {e}")
         save(status="failed", error=str(e).splitlines()[0][:300])
