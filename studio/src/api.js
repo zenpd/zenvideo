@@ -18,6 +18,10 @@ async function request(path, options = {}) {
 
 const base = "/api/studio";
 const post = (path, body) => request(base + path, { method: "POST", body: body ? JSON.stringify(body) : undefined });
+const ppt = "/api/ppt";   // the PPT skill
+const pptPost = (path, body) => request(ppt + path, { method: "POST", body: JSON.stringify(body || {}) });
+const ex = "/api/explainer";   // the explainer skill: animated videos
+const exPost = (path, body) => request(ex + path, { method: "POST", body: JSON.stringify(body || {}) });
 
 export const api = {
   options: () => request(`${base}/options`),
@@ -31,7 +35,29 @@ export const api = {
   approve: (id) => post(`/jobs/${id}/approve`),
   retry: (id) => post(`/jobs/${id}/retry`),
   redraft: (id) => post(`/jobs/${id}/redraft`),
+  narration: (id) => request(`${base}/jobs/${id}/narration`),
   remove: (id) => request(`${base}/jobs/${id}`, { method: "DELETE" }),
+  // the PPT skill (/api/ppt): decks from a narration, transcript or notes
+  deckTemplates: () => request(`${ppt}/templates`),
+  briefOptions: () => request(`${ppt}/brief-options`),
+  deckSampleUrl: (template) => `${ppt}/templates/${template}/sample`,
+  decks: (video) => request(`${ppt}/decks${video ? `?video=${encodeURIComponent(video)}` : ""}`),
+  deck: (id) => request(`${ppt}/decks/${id}`),
+  createDeck: (body) => pptPost("/decks", body),
+  buildDeck: (id, body) => pptPost(`/decks/${id}/build`, body),
+  removeDeck: (id) => request(`${ppt}/decks/${id}`, { method: "DELETE" }),
+  deckDownloadUrl: (id, name) => `${ppt}/decks/${id}/files/${name}`,
+  deckShotUrl: (id, file) => `${ppt}/decks/${id}/pages/${file}`,
+  // the explainer skill (/api/explainer): animated explainer videos from a narration
+  explainerOptions: () => request(`${ex}/options`),
+  explainers: () => request(`${ex}/videos`),
+  explainer: (id) => request(`${ex}/videos/${id}`),
+  createExplainer: (body) => exPost("/videos", body),
+  buildExplainer: (id, body) => exPost(`/videos/${id}/build`, body),
+  stopExplainer: (id) => exPost(`/videos/${id}/stop`),
+  removeExplainer: (id) => request(`${ex}/videos/${id}`, { method: "DELETE" }),
+  explainerFileUrl: (id, name) => `${ex}/videos/${id}/files/${name}`,
+  search: (q) => request(`/api/search?q=${encodeURIComponent(q)}`),
   fileUrl: (id, name) => `${base}/jobs/${id}/files/${name}`,
   eventsUrl: (id) => `${base}/jobs/${id}/events`,
   screenRecorderDevices: () => request("/api/stage/5/devices"),
@@ -39,3 +65,6 @@ export const api = {
   startScreenRecorder: (body) => request("/api/stage/5/start", { method: "POST", body: JSON.stringify(body) }),
   stopScreenRecorder: () => request("/api/stage/5/stop", { method: "POST" }),
 };
+
+/** The file a deck design is saved as (the original Zen Studio design keeps the old name). */
+export const deckFile = (template) => (template === "zen" ? "deck.pptx" : `deck-${template}.pptx`);

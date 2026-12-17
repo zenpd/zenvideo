@@ -120,7 +120,7 @@ def source_plan(demo: Demo, lang: str, timeline: dict, events: list[dict], durat
         out_start = length / fps
         narr = dur[seg.index]
         anchors = sorted(
-            (e["t"], wmap[seg.index][find_phrase(seg.tokens(lang), e["at_word"])]["start"], e)
+            (e["t"], wmap[seg.index][find_phrase(seg.tokens(lang), e["at_word"], lang)]["start"], e)
             for e in events if e["segment"] == seg.index and e.get("at_word")
         )
         cur = seg.span[0]

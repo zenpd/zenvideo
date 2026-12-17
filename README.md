@@ -1,14 +1,22 @@
 # ZenVideo — Zen Studio
 
-Zen Studio turns a web app URL and a narration transcript into a finished demo video (MP4). It drafts the on-screen
-steps with Azure OpenAI, you review them, and it then:
+Zen Studio has three independent skills:
+
+- **Video**: a web app URL and a narration transcript become a finished demo video (MP4).
+- **PPT**: a narration, call transcript or notes become a pitch deck (PPTX) in one of six designs. It works on its own,
+  or from a finished video's narration.
+- **Animated video**: a narration becomes an animated video (MP4) - motion graphics that show each point as it is
+  said, or two colleagues talking it through in an office.
+
+For a video, Zen Studio drafts the on-screen steps with Azure OpenAI, you review them, and it then:
 
 1. generates the voice-over with Kokoro TTS (offline),
 2. records the app in a hidden browser while performing the steps in sync with the narration,
 3. renders the final video with auto-zoom, click effects, word-highlighted captions and optional background music,
 4. runs an automatic audio/video sync check.
 
-Everything runs on your own machine. The only cloud call is Azure OpenAI, for drafting the script.
+Everything runs on your own machine. The only cloud calls are to Azure OpenAI: drafting the video script, writing a
+deck's story, and planning an animated video's scenes.
 
 ---
 
@@ -110,6 +118,8 @@ Background music is optional: put `.mp3` files in `music/` and they appear in th
    **Start recording**.
 3. Wait for narration → recording → render → sync check. The job page shows live progress and a log.
 4. Download `final.mp4` (plus `final.srt` captions) from the job page, or open it from the Library.
+5. Optional: **Create pitch deck** on the finished video's page opens the PPT skill with the video's narration filled
+   in. See [Making a pitch deck](#making-a-pitch-deck).
 
 **Record again** re-records a finished video, for example after the app changed. **Retry** restarts a failed one.
 
@@ -185,16 +195,128 @@ Apps behind a login: set `storage_state: auth/<name>.json` in the script, then r
 
 ---
 
+## Making a pitch deck
+
+Open **Pitch decks** → **New deck** (or **Create pitch deck** on a finished video). At the top give the product name and
+the app's link; below, the narration - either one is enough, both make the strongest deck. Pick a design and click
+**Generate deck**. A deck from text takes about 15 seconds; with a link, about 1-2 minutes (the app is explored once).
+
+- **Input:** a video narration, a call or meeting transcript (speaker names, timestamps, SRT/VTT subtitles and filler
+  words are cleaned out), or notes. Stage directions such as `Click "Approve"` are ignored.
+- **Deck brief:** choose who it's for (Auto, Executives, Investors, Customers, Technical team, Internal team), the length
+  (Short 5–7, Standard 8–11, Detailed 12–15 slides) and an optional focus such as "compliance and audit". The audience
+  decides what leads and what's left out. Changing the brief on a deck's page rewrites its story (one AI call).
+- **Custom:** pick **Custom** under "Who is it for?" and write your own instructions, for example "Slide 1: a pie chart
+  of … with these numbers; slide 2: a bar chart …; keep it to 6 slides". The AI follows them (slide 1 is the first slide
+  after the title slide), and the deck page lists each request as done, not done or not possible. Code checks the
+  AI's claims: a chart must actually be on the slide named, chart values must appear in your text or instructions,
+  and requests the deck can't carry out (logos, images, animations, fonts, colours) are always reported as not
+  possible.
+- **Charts:** pie, doughnut, bar, column and line charts are native PowerPoint charts (right-click → Edit Data), in
+  the design's colours. The AI also adds them on its own when the text gives three or more comparable numbers.
+- **The story:** one Azure OpenAI call plans the deck. It picks the slide types that suit the content (statement, stats,
+  problem, before/after, process, feature grid, feature focus, quote, benefits) and writes them, and longer decks get an
+  agenda. The AI only uses facts from the text. Code then removes any figure the text doesn't state, including
+  percentages the model worked out itself.
+- **Designs:** Zen Studio plus five designs based on the sample decks in `ppt/assets/samples/` (Consulting, Startup
+  Pitch Dark, Editorial Report, QBR Dashboard, Project Kickoff). Icons come from Windows' Segoe Fluent Icons font and are
+  embedded as images.
+- **Cost:** about 2–3k input and 1.5k output tokens per story (about $0.003 with gpt-4.1-mini). Switching design reuses
+  the story, so it's free. **Write a new story** asks the AI again. Each deck page shows its calls, tokens and estimated
+  cost. Set `AZURE_OPENAI_PRICE_INPUT` / `AZURE_OPENAI_PRICE_OUTPUT` (USD per 1M tokens) for your rates, and
+  `AZURE_OPENAI_PPT_DEPLOYMENT` to use a different deployment for decks.
+- **From the app's link:** give the link (with or without a narration). A hidden browser goes through the app once,
+  like a person: page by page through its navigation (clicked inside the app, so single-page apps without deep links
+  work), and on each page its tabs and option buttons, accordions and the first item of a list (its detail view). It
+  waits for static and dynamic pages to settle - network, "Loading…", spinners and skeletons, changing text, lazy
+  content - with extra patience for an app whose server is waking up. Each distinct screen is kept with its text and
+  how it was reached; the AI writes the story from that tour, the best screens (results first) become screenshot
+  slides, and each screenshot slide's notes say where to show it in the app. Numbers on the app's screens are treated
+  as demo data: they stay in the screenshots, never in the slide text. With a narration too, the narration leads.
+- **Try the app's forms (off by default, demo/test apps only):** also clicks the main button of forms that are already
+  filled in, once, to capture the result (e.g. a payment's AI routing). Nothing is typed. Buttons that could change or
+  share data or end the session (delete, save, pay, send, regenerate, log out, …) are never clicked in either mode.
+  Apps behind a sign-in: only what is visible without signing in is explored.
+
+From the command line:
+
+```powershell
+python -m ppt narration.txt --template consulting          # -> narration.pptx
+python -m ppt call.vtt --template pitch-dark --title "ShiftBoard"
+python -m ppt --url https://your-app.example.com --try-forms --out app.pptx    # from the app alone
+```
+
+---
+
+## Making an animated video
+
+**Animated videos → New animated video**: write or paste a narration (about 300 words make two minutes), pick a style,
+a theme and voices, and click **Make video**. A 2-minute video takes about 4-6 minutes and one AI call (well under a
+cent). There are two styles:
+
+- **Explainer** - motion graphics, described below.
+- **Hi-tech** - the explainer's scenes as glowing kinetic motion graphics (dark scenes with drifting glows, a moving
+  perspective grid, kinetic headlines, counters, steps lighting up) with WebGL shader transitions between scenes
+  (domain warp, cinematic zoom, light leak, whip pan, glitch, ...), rendered by [HyperFrames](https://github.com/heygen-com/hyperframes)
+  (HeyGen's open-source HTML-to-video engine, Apache 2.0 - free, runs locally). One-time setup: `npm install` in
+  `explainer/hyperframes` (versions pinned there). Telemetry and update checks are switched off, GSAP and the shaders
+  are copied into each project (no CDN), and it uses the FFmpeg and headless Chrome the pipeline already has. Slower to
+  render than the other styles: about 6-8x the video's length (a 90-second video takes about 10 minutes).
+- **Conversation** - two colleagues talk the narration through at a desk in an office: one asks the questions a viewer
+  would ask, the other explains. One AI call writes the dialogue from the narration (every line fact-checked like the
+  explainer's scenes: figures and names only from the narration and the two people's own names). Pick the two people
+  from six presets (each with their own look and voice; any Kokoro voice can be chosen instead) and the length.
+  - **Lip-sync** from the voice model itself: Kokoro's exact phoneme timings become mouth shapes (closed, open, wide,
+    round, teeth, lip under teeth), so no extra lip-sync tool is needed.
+  - **Acting**: gestures fitted to each line (explaining, listing, open hands for questions, thinking, pointing at the
+    wall screen, a wave hello), head movement and nods on the speech's beats, the listener tilting towards the speaker
+    and nodding, blinks, both glancing at the screen when it changes.
+  - **The wall screen** between them shows the key points (a title, up to three points, or a figure), each appearing
+    as it is said; the camera opens on the office with the video's title, cuts between the speakers and pulls back to
+    take in the screen, and name tags introduce the two people. The office follows the theme (night, day, sunset).
+
+The explainer style:
+
+- **Scenes:** one Azure OpenAI call splits the narration into scenes and decides what each shows: a title, a
+  statement, key points, numbers, steps, before/after, a chart, an icon grid, a quote and a closing. Everything on
+  screen is checked in code: figures and names only from the narration (no chart from numbers nobody said), a call
+  to action only when the narration makes it, short scenes merged so nothing flashes by.
+- **In sync with the voice:** Kokoro voices each scene with exact word timings, and every point, step or number
+  animates in just as its words are said (each item has a "cue" from the voice-over).
+- **Voice-over:** *Word for word* speaks your narration exactly; *AI tightens it* rewrites it to a target length,
+  keeping its facts.
+- **Look:** four themes (Midnight, Daylight, Sunrise, Forest), any Kokoro voice and speed, captions switchable,
+  always on or off, background music on or off. Changing any of these and clicking **Remake video** reuses the scene
+  plan: no AI call. **New scene plan** asks the AI again.
+- **How it is drawn:** the scenes are an HTML page (`player.html`) whose animations all run from one clock, so every
+  frame is taken exactly (no screen recording) in a few hidden browsers in parallel. **Open the animation in a
+  browser** plays it live with its voice-over.
+
+From the command line:
+
+```powershell
+python -m explainer narration.txt --title "Zen Studio" --theme midnight --voice af_sky
+python -m explainer notes.txt --tighten --seconds 90 --captions burned --out build/explainers/short
+python -m explainer narration.txt --style conversation --cast maya daniel --seconds 120 --theme daylight
+python -m explainer script.txt --style hitech --tighten --seconds 85 --voice bf_emma --logo logo.png --brand "Cynergy Bank"
+```
+
+---
+
 ## Project layout
 
 | Path | What it is |
 |---|---|
-| `api/main.py` | FastAPI app; serves the Zen Studio UI from `studio/dist` and provides the Studio and pipeline APIs |
-| `api/studio.py` | Zen Studio API: jobs, drafting, review, production, settings |
+| `api/main.py` | FastAPI app; serves the Zen Studio UI from `studio/dist` |
+| `api/studio.py` | Video skill API (`/api/studio`): jobs, drafting, review, production, settings, a video's narration |
 | `studio/` | Zen Studio web UI (React + Vite) |
-| `demo/` | The pipeline: `draft` (Azure script), `tts`, `record`, `capture`, `retime`, `render`, `effects`, `check` |
+| `demo/` | Video skill pipeline: `draft` (Azure script), `tts`, `record`, `capture`, `retime`, `render`, `effects`, `check` |
+| `ppt/` | PPT skill: `source` (text cleaning), `writer` (story), `designs/`, `capture` (explores an app's link), `service`, `api` (`/api/ppt`) |
+| `explainer/` | Animated video skill: `planner` (explainer scenes), `dialogue` (conversation and cast), `voice` (voice-over, lip-sync and timeline), `web/` (the players: `player.*` scenes, `office.*` conversation), `render` (frames → MP4), `service`, `api` (`/api/explainer`) |
 | `demo/examples/` | Example scripts, transcripts and a sample app |
-| `build/studio/<job id>/` | Each Zen Studio job: `job.json`, `job.log`, `demo.yaml`, `en/final.mp4` … (git-ignored) |
+| `build/studio/<job id>/` | Each video job: `job.json`, `job.log`, `demo.yaml`, `en/final.mp4` … (git-ignored) |
+| `build/decks/<deck id>/` | Each pitch deck: `job.json`, `narration.txt`, `pages/` + `pages.json` (the explored app), `deck.json` (the story), `deck*.pptx` (git-ignored) |
+| `build/explainers/<id>/` | Each animated video: `job.json`, `narration.txt`, `plan.json` (the scenes or dialogue), `timeline.json`, `audio/`, `player.html`, `final.mp4`, `final.srt` (git-ignored) |
 | `music/` | Background music tracks (`.mp3`) |
 | `models/` | Generated timed voice model, optional Whisper model (git-ignored) |
 

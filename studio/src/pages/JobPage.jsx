@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import Icon from "../icons.jsx";
 import { api } from "../api.js";
 import { STAGES, duration, host, relativeTime } from "../format.js";
-import { useJob } from "../hooks.js";
+import { useJob, useStartAt } from "../hooks.js";
 import { navigate } from "../router.js";
 import { Alert, ConfirmDialog, LogViewer, PageHead, PanelHead, Progress, Spinner, StageTracker, StatusBadge, Tabs, useToast } from "../ui.jsx";
 
@@ -197,12 +197,47 @@ function CheckResults({ check }) {
   );
 }
 
+/** Pitch decks made from this video by the PPT skill (they use the video's narration, no screenshots). */
+function DeckPanel({ job }) {
+  const [decks, setDecks] = useState(null);
+  useEffect(() => {
+    api.decks(job.id).then(setDecks).catch(() => setDecks([]));
+  }, [job.id]);
+  const legacy = job.legacy_decks || [];
+  return (
+    <section className="panel rise" aria-labelledby="deck-title">
+      <PanelHead icon="presentation" tone="violet" title={<span id="deck-title">Pitch deck</span>}
+        subtitle="Slides that pitch this app, written from the video's narration" />
+      <div className="stack" style={{ gap: 8 }}>
+        {(decks || []).map((d) => (
+          <a key={d.id} className="btn" href={`#/decks/${d.id}`} style={{ justifyContent: "space-between" }}>
+            <span className="row" style={{ gap: 8, minWidth: 0 }}>
+              <Icon name="presentation" size={18} />
+              <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{d.title}</span>
+            </span>
+            <span className="meta">{d.status === "running" ? "Generating…" : `${Object.keys(d.decks || {}).length} design${Object.keys(d.decks || {}).length === 1 ? "" : "s"}`}</span>
+          </a>
+        ))}
+        {legacy.map((name) => (
+          <a key={name} className="btn btn-ghost" href={api.fileUrl(job.id, name)} download>
+            <Icon name="download" size={18} />Earlier deck ({name})
+          </a>
+        ))}
+        <button type="button" className="btn btn-primary" onClick={() => navigate(`/decks/new?video=${job.id}`)}>
+          <Icon name="sparkles" size={18} />{decks?.length ? "Create another pitch deck" : "Create pitch deck"}
+        </button>
+      </div>
+    </section>
+  );
+}
+
 function DonePanel({ job, logs }) {
+  const playerRef = useStartAt();
   return (
     <div className="grid-2">
       <div className="stack">
         <section className="panel rise" aria-label="Video player" style={{ padding: 14 }}>
-          <video className="player" controls preload="metadata"
+          <video ref={playerRef} className="player" controls preload="metadata"
             poster={job.files?.["poster.jpg"] ? api.fileUrl(job.id, "poster.jpg") : undefined} src={api.fileUrl(job.id, "final.mp4")}>
             <track kind="captions" srcLang="en" label="English" src={api.fileUrl(job.id, "final.srt")} />
           </video>
@@ -221,11 +256,13 @@ function DonePanel({ job, logs }) {
             <a className="btn" href={api.fileUrl(job.id, "demo.yaml")} download><Icon name="fileText" size={18} />Script (YAML)</a>
           </div>
         </section>
+        <DeckPanel job={job} />
         <section className="panel rise" aria-labelledby="details-title">
           <PanelHead icon="info" tone="violet" title={<span id="details-title">Details</span>} />
           <dl className="facts" style={{ margin: 0 }}>
             <dt className="meta">Length</dt><dd style={{ margin: 0 }}>{duration(job.duration)}</dd>
             <dt className="meta">App</dt><dd style={{ margin: 0 }}><a href={job.url} target="_blank" rel="noreferrer">{host(job.url)}</a></dd>
+            <dt className="meta">Language</dt><dd style={{ margin: 0 }}>{LANGUAGE_NAMES[job.options?.language || "en"] || job.options?.language}</dd>
             <dt className="meta">Voice</dt><dd style={{ margin: 0 }}>{job.options?.voice}</dd>
             <dt className="meta">Created</dt><dd style={{ margin: 0 }}>{relativeTime(job.created)}</dd>
           </dl>
@@ -235,6 +272,8 @@ function DonePanel({ job, logs }) {
     </div>
   );
 }
+
+const LANGUAGE_NAMES = { en: "English (US)", "en-us": "English (US)", "en-gb": "English (UK)", "en-in": "English (Indian accent)", hi: "Hindi", fr: "French" };
 
 export default function JobPage({ id }) {
   const toast = useToast();

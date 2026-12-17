@@ -421,9 +421,15 @@ def run_stage6(body: Stage6Config):
 # or it would shadow every /api/stage/* route declared before it.
 
 from api.studio import router as studio_router  # noqa: E402
+from ppt.api import router as ppt_router  # noqa: E402
+from explainer.api import router as explainer_router  # noqa: E402
+from api.search import router as search_router  # noqa: E402
 from fastapi.staticfiles import StaticFiles  # noqa: E402
 
 app.include_router(studio_router)
+app.include_router(ppt_router)
+app.include_router(explainer_router)
+app.include_router(search_router)
 _studio_dist = ROOT / "studio" / "dist"
 if _studio_dist.exists():
     app.mount("/", StaticFiles(directory=_studio_dist, html=True), name="studio")

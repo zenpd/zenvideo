@@ -3,13 +3,16 @@ import Icon from "./icons.jsx";
 import { api } from "./api.js";
 import { STATUS, notifications, relativeTime, jobStats } from "./format.js";
 import { useJobs } from "./hooks.js";
-import { navigate, useRoute } from "./router.js";
+import { navigate, query, useRoute } from "./router.js";
 import { Progress, STATUS_DOT, ToastProvider, useEscape, useToast } from "./ui.jsx";
 import CommandPalette from "./CommandPalette.jsx";
 import DashboardPage from "./pages/DashboardPage.jsx";
 import NewVideoPage from "./pages/NewVideoPage.jsx";
 import JobPage from "./pages/JobPage.jsx";
+import DecksPage, { LinkDeckPage, NewDeckPage } from "./pages/DecksPage.jsx";
+import ExplainersPage, { ExplainerPage, NewExplainerPage } from "./pages/ExplainersPage.jsx";
 import LibraryPage from "./pages/LibraryPage.jsx";
+import SearchPage from "./pages/SearchPage.jsx";
 import SettingsPage from "./pages/SettingsPage.jsx";
 import ScreenRecorderPage from "./pages/ScreenRecorderPage.jsx";
 
@@ -40,6 +43,12 @@ function useOutside(ref, open, close) {
   }, [ref, open, close]);
 }
 
+/** Old address of a video's deck page: decks are the PPT skill's now. */
+function DeckRedirect({ id }) {
+  useEffect(() => { navigate(`/decks/new?video=${id}`); }, [id]);
+  return null;
+}
+
 function Shell() {
   const route = useRoute();
   const toast = useToast();
@@ -47,7 +56,9 @@ function Shell() {
   const [theme, setTheme] = useState(initialTheme);
   const [options, setOptions] = useState(null);
   const [settings, setSettings] = useState(null);
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState("");          // the library's name filter
+  const [find, setFind] = useState(query().q || "");  // the header box: search what the videos say
+  const findTimer = useRef(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
@@ -56,6 +67,15 @@ function Shell() {
   const notifRef = useRef(null);
   const profileRef = useRef(null);
   const sidebarRef = useRef(null);
+
+  useEffect(() => {   // keep the header box showing what the search page is searching for
+    const sync = () => {
+      if (route.page === "search" && document.activeElement?.id !== "global-search") setFind(query().q || "");
+    };
+    sync();
+    window.addEventListener("hashchange", sync);
+    return () => window.removeEventListener("hashchange", sync);
+  }, [route.page]);
 
   useEffect(() => {
     api.options().then(setOptions).catch(() => setOptions({ error: true }));
@@ -132,11 +152,21 @@ function Shell() {
     }
   };
 
-  const current = (page) => (route.page === page || (page === "library" && route.page === "job") ? "page" : undefined);
+  const current = (page) => (route.page === page || (page === "library" && ["job", "deck"].includes(route.page))
+    || (page === "decks" && ["newdeck", "linkdeck"].includes(route.page))
+    || (page === "explainers" && ["newexplainer", "explainer"].includes(route.page)) ? "page" : undefined);
 
   let page;
   if (route.page === "new") page = <NewVideoPage options={options} />;
   else if (route.page === "job") page = <JobPage id={route.id} />;
+  else if (route.page === "deck") page = <DeckRedirect id={route.id} />;
+  else if (route.page === "decks") page = <DecksPage />;
+  else if (route.page === "newdeck") page = <NewDeckPage />;
+  else if (route.page === "linkdeck") page = <LinkDeckPage id={route.id} />;
+  else if (route.page === "explainers") page = <ExplainersPage />;
+  else if (route.page === "newexplainer") page = <NewExplainerPage />;
+  else if (route.page === "explainer") page = <ExplainerPage id={route.id} />;
+  else if (route.page === "search") page = <SearchPage />;
   else if (route.page === "library") page = <LibraryPage search={search} setSearch={setSearch} />;
   else if (route.page === "screenRecorder") page = <ScreenRecorderPage />;
   else if (route.page === "settings") page = <SettingsPage options={options} settings={settings} setSettings={setSettings} />;
@@ -157,13 +187,22 @@ function Shell() {
           <span className="brand-text">Zen Studio</span>
         </a>
         <div className="header-search">
-          <form className="search" role="search" onSubmit={(e) => { e.preventDefault(); navigate("/videos"); }}>
+          <form className="search" role="search" onSubmit={(e) => {
+            e.preventDefault();
+            clearTimeout(findTimer.current);
+            navigate(find.trim() ? `/search?q=${encodeURIComponent(find.trim())}` : "/search");
+          }}>
             <Icon name="search" size={18} />
-            <label htmlFor="global-search" className="sr-only">Search videos</label>
-            <input id="global-search" type="search" placeholder="Search videos, apps…" value={search} autoComplete="off"
+            <label htmlFor="global-search" className="sr-only">Search what the videos say</label>
+            <input id="global-search" type="search" placeholder="Search inside videos… e.g. home loan" value={find} autoComplete="off"
               onChange={(e) => {
-                setSearch(e.target.value);
-                if (route.page !== "library") navigate("/videos");
+                const v = e.target.value;
+                setFind(v);
+                clearTimeout(findTimer.current);   // search as you type, once typing pauses
+                findTimer.current = setTimeout(() => {
+                  if (v.trim() || route.page === "search")
+                    navigate(v.trim() ? `/search?q=${encodeURIComponent(v.trim())}` : "/search", { replace: route.page === "search" });
+                }, 400);
               }} />
             <button type="button" className="kbd" onClick={() => setPaletteOpen(true)} aria-label="Open command palette (Ctrl K)">Ctrl K</button>
           </form>
@@ -240,6 +279,9 @@ function Shell() {
           <a className="nav-item" href="#/screen-recorder" aria-current={current("screenRecorder")}>
             <Icon name="video" />Screen Recorder
           </a>
+          <a className="nav-item" href="#/decks" aria-current={current("decks")}><Icon name="presentation" />Pitch decks</a>
+          <a className="nav-item" href="#/explainers" aria-current={current("explainers")}><Icon name="sparkles" />Animated videos</a>
+          <a className="nav-item" href="#/search" aria-current={current("search")}><Icon name="search" />Search inside videos</a>
           <a className="nav-item" href="#/settings" aria-current={current("settings")}><Icon name="settings" />Settings</a>
         </nav>
         <div className="nav-label" id="recent-label">Recent videos</div>
@@ -247,7 +289,7 @@ function Shell() {
           {recent.length === 0 && <p className="meta" style={{ padding: "0 12px" }}>Videos you create appear here.</p>}
           {recent.map((j) => (
             <a key={j.id} className="nav-item nav-recent" href={`#/videos/${j.id}`}
-              aria-current={route.page === "job" && route.id === j.id ? "page" : undefined}>
+              aria-current={["job", "deck"].includes(route.page) && route.id === j.id ? "page" : undefined}>
               <span className="status-dot" style={{ background: STATUS_DOT[j.status] }} aria-hidden="true" />
               <span className="name">{j.title}</span>
               <span className="sr-only">, {STATUS[j.status]?.label}</span>

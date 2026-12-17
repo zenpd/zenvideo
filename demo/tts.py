@@ -4,6 +4,7 @@ import difflib
 import hashlib
 import json
 import os
+import re
 import shutil
 import tempfile
 from pathlib import Path
@@ -22,7 +23,14 @@ LOCAL_WHISPER = REPO / "models" / "faster-whisper-base.en"
 CACHE_VERSION = 1
 ESTIMATE_ALIGNER = "estimate-v1"
 
+# Kokoro v1.0 (models/kokoro-v1.0, the free files from the kokoro-onnx releases) speaks the voices the model above
+# does not have - e.g. the younger am_puck, am_liam, bf_lily - when it is there. The model above keeps every voice it
+# has, so existing videos sound exactly as before (and their cached audio stays valid).
+EXTRA_MODEL = Path(os.environ.get("KOKORO_EXTRA_MODEL", REPO / "models" / "kokoro-v1.0" / "kokoro-v1.0.onnx"))
+EXTRA_VOICES = Path(os.environ.get("KOKORO_EXTRA_VOICES", REPO / "models" / "kokoro-v1.0" / "voices-v1.0.bin"))
+
 _kokoro = None
+_extra = None
 _whisper = None
 
 
@@ -34,15 +42,42 @@ def whisper_model_path() -> Path | None:
     return LOCAL_WHISPER if (LOCAL_WHISPER / "model.bin").exists() else None
 
 
-def _get_kokoro():
-    global _kokoro
+def _get_kokoro(voice: str | None = None):
+    """The Kokoro that speaks this voice: the main model, or v1.0 for a voice only it has (without a voice: the main
+    one)."""
+    global _kokoro, _extra
     if _kokoro is None:
         from kokoro_onnx import Kokoro
         for p in (KOKORO_MODEL, VOICES_BIN):
             if not p.exists():
                 raise FileNotFoundError(f"Kokoro file missing: {p}")
         _kokoro = Kokoro(str(KOKORO_MODEL), str(VOICES_BIN))
+    if voice and voice not in _kokoro.get_voices():
+        extra = _get_extra()
+        if extra is not None and voice in extra.get_voices():
+            return extra
     return _kokoro
+
+
+def _get_extra():
+    """Kokoro v1.0, when its files are installed (else None)."""
+    global _extra
+    if _extra is None and EXTRA_MODEL.exists() and EXTRA_VOICES.exists():
+        from kokoro_onnx import Kokoro
+        _extra = Kokoro(str(EXTRA_MODEL), str(EXTRA_VOICES))
+    return _extra
+
+
+def all_voices() -> list[str]:
+    """Every voice that can be used: the main model's, and v1.0's when it is installed."""
+    extra = _get_extra()
+    return sorted(set(_get_kokoro().get_voices()) | (set(extra.get_voices()) if extra is not None else set()))
+
+
+def _files(voice: str | None = None) -> tuple[Path, Path]:
+    """The model and voices file that speak this voice."""
+    k = _get_kokoro(voice)
+    return (EXTRA_MODEL, EXTRA_VOICES) if _extra is not None and k is _extra else (KOKORO_MODEL, VOICES_BIN)
 
 
 def _get_whisper(path: Path):
@@ -55,8 +90,9 @@ def _get_whisper(path: Path):
     return _whisper
 
 
-def _model_id() -> str:
-    return f"{KOKORO_MODEL.name}:{KOKORO_MODEL.stat().st_size}|{VOICES_BIN.name}:{VOICES_BIN.stat().st_size}"
+def _model_id(voice: str | None = None) -> str:
+    model, voices = _files(voice)
+    return f"{model.name}:{model.stat().st_size}|{voices.name}:{voices.stat().st_size}"
 
 
 def _hash(obj) -> str:
@@ -72,8 +108,18 @@ def _write_wav(samples, rate: int, out: Path) -> None:
         tmp.replace(out)
 
 
+_SWITCH_FLAG = re.compile(r"\([a-z]{2,3}(?:-[a-z]{2,4})?\)")
+
+
+def phonemize(k, text: str, lang: str) -> str:
+    """Kokoro's phonemes for the text, without the pronunciation engine's language-switch flags: Hindi text with
+    English letters in it ("EMI") comes back as "(en)iːɛmaɪ(hi)", and the voice model would say the "(en)"."""
+    return _SWITCH_FLAG.sub("", k.tokenizer.phonemize(text, lang))
+
+
 def _synthesize(text: str, voice: str, speed: float, lang: str, out: Path) -> None:
-    samples, rate = _get_kokoro().create(text, voice=voice, speed=speed, lang=lang)
+    k = _get_kokoro(voice)
+    samples, rate = k.create(phonemize(k, text, lang), voice=voice, speed=speed, lang=lang, is_phonemes=True)
     _write_wav(samples, rate, out)
 
 
@@ -83,33 +129,36 @@ def _synthesize(text: str, voice: str, speed: float, lang: str, out: Path) -> No
 # with bit-identical audio, so no speech-recognition model is needed.
 
 TIMED_MODEL = REPO / "models" / (KOKORO_MODEL.stem + ".timed.onnx")
-DURATION_TENSOR = "/Clip_output_0"
+DURATION_TENSORS = ("/Clip_output_0", "/encoder/Clip_output_0")     # v0.19's name, v1.0's
 KOKORO_ALIGNER = "kokoro-durations-v1"
-_timed = None
+_timed: dict = {}
 
 
-def _timed_session():
-    global _timed
-    if _timed is None:
+def _timed_session(voice: str | None = None):
+    """The voice's Kokoro model with its phoneme durations as a second output (made once, next to the model)."""
+    source, _ = _files(voice)
+    if source not in _timed:
         import onnxruntime as ort
-        if not TIMED_MODEL.exists() or TIMED_MODEL.stat().st_mtime < KOKORO_MODEL.stat().st_mtime:
+        timed = REPO / "models" / (source.stem + ".timed.onnx")
+        if not timed.exists() or timed.stat().st_mtime < source.stat().st_mtime:
             import onnx
             from onnx import TensorProto, helper
-            model = onnx.load(str(KOKORO_MODEL))
-            if not any(n.output and DURATION_TENSOR in n.output for n in model.graph.node):
-                raise RuntimeError(f"{KOKORO_MODEL.name} has no {DURATION_TENSOR} node - unsupported Kokoro export")
-            model.graph.output.append(helper.make_tensor_value_info(DURATION_TENSOR, TensorProto.FLOAT, None))
-            TIMED_MODEL.parent.mkdir(parents=True, exist_ok=True)
-            tmp = TIMED_MODEL.with_suffix(".tmp")
+            model = onnx.load(str(source))
+            found = [t for t in DURATION_TENSORS if any(t in n.output for n in model.graph.node)]
+            if not found:
+                raise RuntimeError(f"{source.name} has no phoneme-duration node - unsupported Kokoro export")
+            model.graph.output.append(helper.make_tensor_value_info(found[0], TensorProto.FLOAT, None))
+            timed.parent.mkdir(parents=True, exist_ok=True)
+            tmp = timed.with_suffix(".tmp")
             onnx.save(model, str(tmp))
-            tmp.replace(TIMED_MODEL)
-        _timed = ort.InferenceSession(str(TIMED_MODEL), providers=["CPUExecutionProvider"])
-    return _timed
+            tmp.replace(timed)
+        _timed[source] = ort.InferenceSession(str(timed), providers=["CPUExecutionProvider"])
+    return _timed[source]
 
 
-def timing_available() -> bool:
+def timing_available(voice: str | None = None) -> bool:
     try:
-        _timed_session()
+        _timed_session(voice)
         return True
     except Exception:  # missing 'onnx' package or an incompatible model: fall back to estimates
         return False
@@ -123,16 +172,17 @@ def _phones(s: str) -> str:
     return "".join(c for c in s if c not in _PHONE_MARKS and not c.isspace() and c not in ".,!?;:—…\"'()-")
 
 
-def synthesize_timed(text: str, voice: str, speed: float, lang: str, toks: list[str]):
-    """Same audio as Kokoro.create(), plus the exact start/end of every script token."""
+def synthesize_timed(text: str, voice: str, speed: float, lang: str, toks: list[str], phones: list | None = None):
+    """Same audio as Kokoro.create(), plus the exact start/end of every script token. phones (a list, optional)
+    receives every phoneme as (phoneme, start, end) - e.g. for lip-sync."""
     from kokoro_onnx.config import MAX_PHONEME_LENGTH, SAMPLE_RATE
     from kokoro_onnx.trim import trim as trim_audio
 
-    k = _get_kokoro()
-    sess = _timed_session()
+    k = _get_kokoro(voice)
+    sess = _timed_session(voice)
     style = k.get_voice_style(voice)
     parts, stream, offset = [], [], 0
-    for chunk in k._split_phonemes(k.tokenizer.phonemize(text, lang)):
+    for chunk in k._split_phonemes(phonemize(k, text, lang)):
         chunk = chunk[:MAX_PHONEME_LENGTH]
         kept = [c for c in chunk if c in k.tokenizer.vocab]
         ids = [k.tokenizer.vocab[c] for c in kept]
@@ -150,8 +200,10 @@ def synthesize_timed(text: str, voice: str, speed: float, lang: str, toks: list[
         parts.append(trimmed)
         offset += len(trimmed)
     samples = np.concatenate(parts) if parts else np.zeros(1, dtype=np.float32)
+    if phones is not None:
+        phones.extend((c, round(float(st), 3), round(float(en), 3)) for c, st, en in stream)
 
-    expected = [(c, ti) for ti, tok in enumerate(toks) for c in _phones(k.tokenizer.phonemize(tok, lang))]
+    expected = [(c, ti) for ti, tok in enumerate(toks) for c in _phones(phonemize(k, tok, lang))]
     spans: list[list[float] | None] = [None] * len(toks)
     matcher = difflib.SequenceMatcher(None, [c for c, _ in expected], [c for c, _, _ in stream], autojunk=False)
     for blk in matcher.get_matching_blocks():
@@ -258,7 +310,7 @@ def _speech_regions(samples, rate: int, min_gap: float = 0.12) -> tuple[float, f
 def estimate_words(toks: list[str], samples, rate: int) -> list[dict]:
     """No Whisper: pin phrase boundaries (punctuation) to the clip's pauses, spread words inside each phrase."""
     start, end, gaps = _speech_regions(samples, rate)
-    breaks = [i for i, t in enumerate(toks[:-1]) if t[-1] in ",.;:!?"]
+    breaks = [i for i, t in enumerate(toks[:-1]) if t[-1] in ",.;:!?।"]
     weights = [max(1, len(norm(t))) for t in toks]
     total = sum(weights)
     cum = np.cumsum(weights)
@@ -289,13 +341,13 @@ def estimate_words(toks: list[str], samples, rate: int) -> list[dict]:
     return [{"word": t, "start": round(s, 3), "end": round(e, 3)} for t, (s, e) in zip(toks, times)]
 
 
-def _align(wav: Path, toks: list[str], whisper_path: Path | None) -> list[dict]:
+def _align(wav: Path, toks: list[str], whisper_path: Path | None, lang: str = "en-us") -> list[dict]:
     if whisper_path is None:
         samples, rate = sf.read(wav, dtype="float32")
         return estimate_words(toks, samples, rate)
     segments, _ = _get_whisper(whisper_path).transcribe(
         str(wav),
-        language="en",
+        language=lang[:2],
         word_timestamps=True,
         initial_prompt=" ".join(toks),
         condition_on_previous_text=False,
@@ -308,9 +360,9 @@ def _align(wav: Path, toks: list[str], whisper_path: Path | None) -> list[dict]:
 def run_tts(demo: Demo, lang: str, log=print, progress=None) -> None:
     voice = demo.voice[lang]
     klang = demo.kokoro_lang(lang)
-    voices = _get_kokoro().get_voices()
+    voices = all_voices()
     if voice not in voices:
-        raise ValueError(f"voice {voice!r} not in voices.bin; available: {', '.join(sorted(voices))}")
+        raise ValueError(f"voice {voice!r} not installed; available: {', '.join(voices)}")
 
     out_dir = demo.lang_dir(lang)
     audio_dir = out_dir / "audio"
@@ -320,7 +372,7 @@ def run_tts(demo: Demo, lang: str, log=print, progress=None) -> None:
     for stale in audio_dir.glob("seg_*.wav"):
         stale.unlink()
 
-    exact = timing_available()
+    exact = timing_available(voice)
     whisper_path = None if exact else whisper_model_path()
     if exact:
         aligner = KOKORO_ALIGNER
@@ -332,7 +384,7 @@ def run_tts(demo: Demo, lang: str, log=print, progress=None) -> None:
         log("WARNING: exact word timing unavailable (install the 'onnx' package) - word timings are ESTIMATED "
             "from pauses (expect roughly +/-150 ms).")
 
-    model_id = _model_id()
+    model_id = _model_id(voice)
     durations, words_out = [], []
     for seg in demo.segments:
         if progress:
@@ -359,7 +411,7 @@ def run_tts(demo: Demo, lang: str, log=print, progress=None) -> None:
             _synthesize(text, voice, demo.speed, klang, wav_cached)
             status = "synthesized"
         if not words_cached.exists():
-            words_cached.write_text(json.dumps(_align(wav_cached, toks, whisper_path)), encoding="utf-8")
+            words_cached.write_text(json.dumps(_align(wav_cached, toks, whisper_path, klang)), encoding="utf-8")
 
         seg_file = audio_dir / f"seg_{seg.index:03d}.wav"
         shutil.copyfile(wav_cached, seg_file)

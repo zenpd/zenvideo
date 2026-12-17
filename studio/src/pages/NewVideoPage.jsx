@@ -20,6 +20,7 @@ export default function NewVideoPage({ options }) {
   const [url, setUrl] = useState("");
   const [transcript, setTranscript] = useState("");
   const [title, setTitle] = useState("");
+  const [language, setLanguage] = useState("en");
   const [voice, setVoice] = useState("af_sky");
   const [speed, setSpeed] = useState(1.1);
   const [music, setMusic] = useState("");
@@ -33,6 +34,23 @@ export default function NewVideoPage({ options }) {
   useEffect(() => {
     if (options?.music?.length && music === "") setMusic(options.music[0].id);
   }, [options]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Only the voices that speak the chosen language; switching language picks its first voice.
+  const languages = options?.languages || [{ id: "en", label: "English (US)", voices: "ab" }];
+  const langVoices = useMemo(() => {
+    const prefixes = languages.find((l) => l.id === language)?.voices || "ab";
+    return (options?.voices || [{ id: "af_sky", label: "Sky (US, female)", accent: "a" }])
+      .filter((v) => prefixes.includes(v.accent || v.id[0]));
+  }, [options, language]); // eslint-disable-line react-hooks/exhaustive-deps
+  const changeLanguage = (id) => {
+    setLanguage(id);
+    const prefixes = languages.find((l) => l.id === id)?.voices || "ab";
+    if (!prefixes.includes(voice[0])) {
+      const first = (options?.voices || []).find((v) => prefixes.includes(v.accent || v.id[0]));
+      if (first) setVoice(first.id);
+    }
+  };
+  const languageLabel = languages.find((l) => l.id === language)?.label || "English";
 
   const stats = useMemo(() => transcriptStats(transcript), [transcript]);
   const urlValid = /^https?:\/\/(localhost|\[[0-9a-f:]+\]|\S+\.\S+)(:\d+)?(\/\S*)?$/i.test(url.trim());
@@ -67,7 +85,7 @@ export default function NewVideoPage({ options }) {
     setSubmitting(true);
     try {
       const job = await api.createJob({
-        url: url.trim(), transcript, title, voice, speed, music, zoom, burn_subtitles: burn, highlight_words: highlight,
+        url: url.trim(), transcript, title, language, voice, speed, music, zoom, burn_subtitles: burn, highlight_words: highlight,
       });
       toast("Drafting your script…");
       navigate(`/videos/${job.id}`);
@@ -166,9 +184,15 @@ export default function NewVideoPage({ options }) {
             <Field label="Title" htmlFor="title">
               <input id="title" className="input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Procure-to-Pay walkthrough" />
             </Field>
+            <Field label="Language" htmlFor="language"
+              hint={language.startsWith("en") ? null : `The narration is spoken and captioned in ${languageLabel}. Write the transcript in ${languageLabel} or English (English is translated when the script is drafted); button names stay as the app shows them.`}>
+              <select id="language" className="select" value={language} onChange={(e) => changeLanguage(e.target.value)}>
+                {languages.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}
+              </select>
+            </Field>
             <Field label="Voice" htmlFor="voice">
               <select id="voice" className="select" value={voice} onChange={(e) => setVoice(e.target.value)}>
-                {(options?.voices || [{ id: "af_sky", label: "Sky (US, female)" }]).map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}
+                {langVoices.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}
               </select>
             </Field>
             <Field label={`Speaking speed · ${speed.toFixed(2)}×`} htmlFor="speed">

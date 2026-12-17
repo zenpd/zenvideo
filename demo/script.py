@@ -15,11 +15,11 @@ from pathlib import Path
 
 import yaml
 
-from demo.text import find_phrase, spoken, tokens
+from demo.text import LANGS, find_phrase, spoken, tokens
 
-# The installed Kokoro model (v0.19) ships English voices only.
-KOKORO_LANGS = {"en": "en-us", "en-us": "en-us", "en-gb": "en-gb"}
-ISO639_2 = {"en": "eng", "en-us": "eng", "en-gb": "eng"}
+# The narration languages (demo.text.LANGS): English (US, UK, Indian accent), Hindi, French.
+KOKORO_LANGS = {code: lang["kokoro"] for code, lang in LANGS.items()}
+ISO639_2 = {code: lang["iso"] for code, lang in LANGS.items()}
 
 TARGET_KINDS = ("testid", "role", "text", "label", "placeholder", "css")
 TARGET_EXTRAS = ("name", "nth", "exact")
@@ -130,7 +130,7 @@ class Segment:
         return not self.say
 
     def spoken(self, lang: str) -> str:
-        return spoken(self.say[lang]) if self.say else ""
+        return spoken(self.say[lang], lang) if self.say else ""
 
     def tokens(self, lang: str) -> list[str]:
         return tokens(self.spoken(lang))
@@ -348,8 +348,7 @@ def load(path: str | Path, build_dir: str | Path | None = None, require_uploads:
     for lang in languages:
         if lang not in KOKORO_LANGS:
             raise ScriptError(
-                f"languages: {lang!r} is not supported by the installed Kokoro model (v0.19, English voices only); "
-                f"supported: {sorted(KOKORO_LANGS)}"
+                f"languages: {lang!r} is not supported; supported: {sorted(KOKORO_LANGS)}"
             )
 
     fps = int(data.get("fps", 30))
@@ -432,11 +431,11 @@ def load(path: str | Path, build_dir: str | Path | None = None, require_uploads:
             if a.at_word and seg.silent:
                 raise _err(a.where, "at_word needs narration, but this segment has no 'say'")
             for lang, word in a.at_word.items():
-                start_i = find_phrase(seg.tokens(lang), word)
+                start_i = find_phrase(seg.tokens(lang), word, lang)
                 if start_i is None:
                     raise _err(a.where, f"at_word {word!r} does not occur in the {lang} narration: {seg.spoken(lang)!r}")
                 if lang in a.until_word:
-                    end_i = find_phrase(seg.tokens(lang), a.until_word[lang])
+                    end_i = find_phrase(seg.tokens(lang), a.until_word[lang], lang)
                     if end_i is None or end_i <= start_i:
                         raise _err(a.where, f"until_word {a.until_word[lang]!r} must occur after {word!r} in the "
                                             f"{lang} narration")
@@ -454,6 +453,11 @@ def load(path: str | Path, build_dir: str | Path | None = None, require_uploads:
         raise ScriptError(f"segments: duplicate id(s) {dupes}")
 
     voice = _per_lang(data.get("voice", "af_sky"), languages, "voice", "voice")
+    for lang in languages:
+        if voice[lang][:1] not in LANGS[lang]["voices"]:
+            raise ScriptError(f"voice: {voice[lang]!r} does not speak {LANGS[lang]['name']} - use a voice starting with "
+                              f"{' or '.join(repr(c + '_') for c in LANGS[lang]['voices'])} (e.g. "
+                              f"{ {'a': 'af_bella', 'b': 'bf_emma', 'h': 'hf_alpha', 'f': 'ff_siwis'}[LANGS[lang]['voices'][0]]!r})")
     resolution = tuple(data.get("resolution", (1920, 1080)))
     capture = str(data.get("capture", "background"))
     if capture not in ("background", "screen"):
