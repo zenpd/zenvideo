@@ -48,8 +48,8 @@ COPY README.md ./
 # build context. MODEL_SAS is a read-only, container-scoped SAS token supplied
 # via --build-arg; never set as ENV so it isn't baked into the final image config.
 ARG MODEL_SAS
-RUN curl -fsSL "https://zafstoarage.blob.core.windows.net/zenvideo-models/kokoro-v0_19.onnx?${MODEL_SAS}" -o kokoro-v0_19.onnx \
- && curl -fsSL "https://zafstoarage.blob.core.windows.net/zenvideo-models/voices.bin?${MODEL_SAS}" -o voices.bin
+RUN curl -fsSL "https://zafacastorage.blob.core.windows.net/zenvideo-models/kokoro-v0_19.onnx?${MODEL_SAS}" -o kokoro-v0_19.onnx \
+ && curl -fsSL "https://zafacastorage.blob.core.windows.net/zenvideo-models/voices.bin?${MODEL_SAS}" -o voices.bin
 
 # Built Studio web app, served by api/main.py's StaticFiles("/") mount
 COPY --from=studio-build /src/studio/dist ./studio/dist
